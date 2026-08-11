@@ -1,0 +1,307 @@
+# ADB Control Android
+
+一个 **Companion APK 优先、纯 ADB 保底、Root 可选增强** 的 Android 观察与控制 Agent Skill。
+
+它通过电脑上的 ADB 精确绑定 Android 设备，由 Host Python Controller 选择执行后端：
+
+```text
+Agent / Terminal
+       │
+       ▼
+Host Python Controller
+       │
+       ├── Companion Backend（优先）
+       │      └── ADB forward → authenticated localabstract RPC
+       │              └── Accessibility / Clipboard / Screenshot / optional Root
+       │
+       └── ADB Backend（保底）
+              └── UIAutomator / Window View Dump / input / screencap
+```
+
+## 主要能力
+
+- 精确选择 ADB `SERIAL`，多设备时不会随机操作。
+- Companion 可用时执行 Accessibility 语义点击、长按、滚动和事件等待。
+- 结构化 UI observation、节点新鲜度校验和动作后验证。
+- 中文、emoji、Unicode 文本输入、替换、清空和剪贴板粘贴。
+- Accessibility 或 ADB 截图及坐标空间校验。
+- 启动 App、发送白名单按键、等待前台包名或文本。
+- Companion 未安装或不可达时保留纯 ADB 后端。
+- Root 默认关闭，只提供显式、类型化的可选增强操作。
+
+## 环境要求
+
+电脑端：
+
+- Node.js 与 `npx`，用于安装 Skill。
+- Python 3.10+。
+- Android Platform Tools，确保 `adb` 位于 `PATH`；也可以通过 `--adb ADB_PATH` 指定。
+
+Android 端：
+
+- Android 8.0（API 26）或更新版本。
+- 已启用 USB 调试或无线调试。
+- Companion 语义控制需要用户启用 **ADB Control Companion** Accessibility service。
+- Accessibility screenshot 需要 Android 11（API 30）或更新版本。
+- Root 完全可选；只有显式允许和探测时才会请求 Root Manager 授权。
+
+## 安装
+
+### Codex 项目级安装
+
+在目标项目根目录执行：
+
+```bash
+npx skills add JaxsonWang/skills \
+  --skill adb-control-android \
+  --agent codex \
+  --copy \
+  -y
+```
+
+安装位置：
+
+```text
+TARGET/.agents/skills/adb-control-android
+```
+
+CLI 还会在项目中维护 `skills-lock.json`，用于记录来源和更新状态。
+
+### Codex 用户级安装
+
+```bash
+npx skills add JaxsonWang/skills \
+  --skill adb-control-android \
+  --agent codex \
+  --global \
+  --copy \
+  -y
+```
+
+安装位置：
+
+```text
+~/.codex/skills/adb-control-android
+```
+
+### 其他 Agent
+
+交互式选择目标 Agent：
+
+```bash
+npx skills add JaxsonWang/skills --skill adb-control-android
+```
+
+也可以显式传递 Skills CLI 支持的 Agent 名称：
+
+```bash
+npx skills add JaxsonWang/skills \
+  --skill adb-control-android \
+  --agent claude-code \
+  --copy \
+  -y
+```
+
+安装前查看仓库中可发现的 Skills：
+
+```bash
+npx skills add JaxsonWang/skills --list
+```
+
+## 在 Agent 中使用
+
+自然语言调用示例：
+
+```text
+使用 adb-control-android 检查 SERIAL 当前前台界面，并返回可交互节点。
+```
+
+显式调用：
+
+```text
+$adb-control-android
+```
+
+Agent 应先运行 `devices` 和 `status`，然后在每个设备命令中传递同一个完整 `SERIAL`。
+
+## 命令行使用
+
+项目级安装后：
+
+```bash
+SKILL_ROOT=".agents/skills/adb-control-android"
+TOOL="$SKILL_ROOT/scripts/adb_control.py"
+```
+
+查看设备：
+
+```bash
+python3 "$TOOL" devices
+```
+
+查看完整状态：
+
+```bash
+python3 "$TOOL" --serial SERIAL status
+```
+
+观察当前界面：
+
+```bash
+python3 "$TOOL" --serial SERIAL observe --max-nodes 120
+```
+
+带截图观察：
+
+```bash
+python3 "$TOOL" --serial SERIAL observe \
+  --max-nodes 120 \
+  --screenshot
+```
+
+完整参数和动作命令参见 [references/command-reference.md](references/command-reference.md)。
+
+## Companion APK
+
+Skill 已包含 Companion 运行时资产：
+
+```text
+assets/adb-control-companion.apk
+```
+
+SHA-256：
+
+```text
+4c629e8591e1148c6b433f6937606a776ee35e1782b36d4e58ca1f8eafe98cfd
+```
+
+安装 Skill 本身不会自动修改手机。只有用户明确要求 Companion setup 后，才执行：
+
+```bash
+python3 "$TOOL" --serial SERIAL install-companion
+python3 "$TOOL" --serial SERIAL open-companion-settings
+python3 "$TOOL" --serial SERIAL companion-status
+```
+
+`install-companion` 会：
+
+1. 使用 `adb install -r` 安装或升级 APK。
+2. 通过仅接受 Android shell/root Binder UID 的 Provider 写入本机随机配对 token。
+3. 打开 Companion 页面，等待用户确认 Accessibility 配置。
+
+RPC 不监听局域网端口，只监听 Android `localabstract` socket；Host 调用时临时建立 ADB forward，并在调用结束后移除。
+
+## 后端选择
+
+全局参数必须写在子命令之前：
+
+```bash
+python3 "$TOOL" --serial SERIAL --backend auto status
+```
+
+| 参数 | 行为 |
+| --- | --- |
+| `--backend auto` | 默认。Companion 已配对且 Accessibility 可用时优先，否则在动作发送前使用 ADB。 |
+| `--backend companion` | 必须使用 Companion；条件不满足时显式失败。 |
+| `--backend adb` | 强制纯 ADB，不调用 Companion GUI 后端。 |
+
+已经发送给 Companion 的动作不会因为响应不明确而自动再用 ADB 执行，避免点击、粘贴等非幂等动作重复发生。
+
+## 节点动作
+
+先观察并保存返回的 observation 路径：
+
+```bash
+python3 "$TOOL" --serial SERIAL observe --max-nodes 120
+```
+
+点击节点：
+
+```bash
+python3 "$TOOL" --serial SERIAL tap-element \
+  --observation OBSERVATION_JSON \
+  --index INDEX
+```
+
+长按节点：
+
+```bash
+python3 "$TOOL" --serial SERIAL long-press-element \
+  --observation OBSERVATION_JSON \
+  --index INDEX \
+  --duration-ms 800
+```
+
+节点不能跨后端或跨 Companion session 复用。页面内容变化、snapshot 超时、service 重启或设备身份变化后，需要重新执行 `observe`。
+
+## 文本与剪贴板
+
+```bash
+python3 "$TOOL" --serial SERIAL input-text --text '中文🙂 and ASCII'
+python3 "$TOOL" --serial SERIAL replace-text --text '完整新值'
+python3 "$TOOL" --serial SERIAL clear-text
+python3 "$TOOL" --serial SERIAL paste-text --text '要插入的 Unicode 文本'
+python3 "$TOOL" --serial SERIAL set-clipboard --text 'clipboard value'
+python3 "$TOOL" --serial SERIAL get-clipboard
+```
+
+没有 Companion 时，纯 ADB 文本操作仅接受 Skill 定义的安全 ASCII 子集；Unicode、emoji 和可靠 clipboard paste 会显式失败，不会报告伪成功。
+
+## 等待、按键与启动 App
+
+```bash
+python3 "$TOOL" --serial SERIAL wait-text \
+  --text 'Success' \
+  --match contains \
+  --timeout-ms 10000
+
+python3 "$TOOL" --serial SERIAL wait-package \
+  --package PACKAGE \
+  --timeout-ms 10000
+
+python3 "$TOOL" --serial SERIAL press-key --key BACK
+python3 "$TOOL" --serial SERIAL launch-app --package PACKAGE
+python3 "$TOOL" --serial SERIAL launch-app --activity PACKAGE/ACTIVITY
+python3 "$TOOL" --serial SERIAL launch-app --uri URI
+```
+
+## 可选 Root 增强
+
+Root policy 默认是：
+
+```text
+--root-policy disabled
+```
+
+查看当前 Root policy，不启动 `su`：
+
+```bash
+python3 "$TOOL" --serial SERIAL root-status
+```
+
+只有下面的显式命令才允许触发 Root Manager 授权：
+
+```bash
+python3 "$TOOL" \
+  --serial SERIAL \
+  --root-policy allowed \
+  root-status \
+  --probe
+```
+
+Skill 仅暴露 `root-status`、`root-diagnostics`、`root-force-stop` 和 `root-enable-companion-accessibility` 等类型化操作，不提供任意 Root shell RPC。详细策略参见 [references/root-policy.md](references/root-policy.md)。
+
+## 更新
+
+```bash
+npx skills update adb-control-android
+```
+
+## 安全与边界
+
+- 所有设备动作绑定到显式 `SERIAL`。
+- 多设备场景不猜测目标。
+- Companion 安装、Accessibility 配置、Root 探测和 force-stop 必须由用户明确要求。
+- 旧 observation、跨 session 节点和身份变化后的节点默认 fail-closed。
+- `FLAG_SECURE`、SELinux 和 OEM Root Manager 限制不会因为 Accessibility 或 UID 0 自动消失。
+- 使用前应检查 `SKILL.md`、脚本以及 Companion APK 哈希；Agent Skills 运行时具有 Agent 可用的本地权限。
