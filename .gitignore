@@ -43,7 +43,7 @@ dist/
 *.jar
 *.zip
 *.apk
-!adb-control-android/assets/adb-control-companion.apk
+!skills/adb-control-android/assets/adb-control-companion.apk
 
 .idea/
 local.properties

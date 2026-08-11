@@ -8,7 +8,7 @@ JaxsonWang 维护的可复用 Agent Skills 与 MCP 工具集合。
 
 | 名称 | 说明 | 文档 |
 | --- | --- | --- |
-| `adb-control-android` | Companion APK 优先、纯 ADB 保底、Root 可选增强的 Android 观察与控制 Skill | [README](adb-control-android/README.md) · [SKILL.md](adb-control-android/SKILL.md) |
+| `adb-control-android` | Companion APK 优先、纯 ADB 保底、Root 可选增强的 Android 观察与控制 Skill | [README](skills/adb-control-android/README.md) · [SKILL.md](skills/adb-control-android/SKILL.md) |
 
 ### MCP
 
@@ -65,7 +65,7 @@ npx skills add JaxsonWang/agent-toolkit \
 
 ```bash
 npx skills add \
-  https://github.com/JaxsonWang/agent-toolkit/tree/main/adb-control-android \
+  https://github.com/JaxsonWang/agent-toolkit/tree/main/skills/adb-control-android \
   --agent codex \
   --copy \
   -y
@@ -81,7 +81,7 @@ npx skills update adb-control-android
 
 ## 仓库约定
 
-- 每个 Skill 使用独立目录并包含 `SKILL.md`。
+- Skill 放在 `skills/<name>/`，每个目录必须包含 `SKILL.md`。
 - 面向使用者的说明放在对应目录的 `README.md`。
 - MCP 工具放在 `mcp/<name>/`，并维护自己的构建、认证和客户端配置说明。
 - 不提交缓存、IDE 配置、测试缓存、Gradle 构建目录或普通编译中间产物。
