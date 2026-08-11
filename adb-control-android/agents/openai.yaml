@@ -1,0 +1,4 @@
+interface:
+  display_name: "Android Control"
+  short_description: "Companion-first Android control with ADB fallback"
+  default_prompt: "Use $adb-control-android to inspect and control the exact connected Android device with Companion-first semantics and verified ADB fallback."
