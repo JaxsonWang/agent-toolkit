@@ -1,4 +1,4 @@
-# Agent Skills & MCP
+# Agent Toolkit
 
 JaxsonWang 维护的可复用 Agent Skills 与 MCP 工具集合。
 
@@ -12,26 +12,30 @@ JaxsonWang 维护的可复用 Agent Skills 与 MCP 工具集合。
 
 ### MCP
 
-后续 MCP 工具会在这里登记。每个 MCP 目录会提供独立的安装、配置和环境变量说明；`npx skills add` 只负责安装 Agent Skills，不负责注册 MCP Server。
+| 名称 | 说明 | 文档 |
+| --- | --- | --- |
+| `deveco-harmony-mcp-server` | 面向 HarmonyOS / DevEco Studio 的本地 STDIO MCP Server，提供构建、运行、日志、ArkTS 检查、UI 验证和知识搜索工具 | [README](mcp/deveco-harmony-mcp-server/README.md) |
+
+MCP Server 位于 [`mcp/`](mcp/) 目录。每个 MCP 独立维护安装、构建、客户端配置和环境变量说明；`npx skills add` 只负责安装 Agent Skills，不负责构建或注册 MCP Server。
 
 ## 安装 Skills
 
 先查看仓库中可安装的 Skills：
 
 ```bash
-npx skills add JaxsonWang/skills --list
+npx skills add JaxsonWang/agent-toolkit --list
 ```
 
 交互式安装：
 
 ```bash
-npx skills add JaxsonWang/skills
+npx skills add JaxsonWang/agent-toolkit
 ```
 
 安装指定 Skill：
 
 ```bash
-npx skills add JaxsonWang/skills --skill adb-control-android
+npx skills add JaxsonWang/agent-toolkit --skill adb-control-android
 ```
 
 ### Codex
@@ -39,7 +43,7 @@ npx skills add JaxsonWang/skills --skill adb-control-android
 安装到当前项目的 `.agents/skills/`：
 
 ```bash
-npx skills add JaxsonWang/skills \
+npx skills add JaxsonWang/agent-toolkit \
   --skill adb-control-android \
   --agent codex \
   --copy \
@@ -49,7 +53,7 @@ npx skills add JaxsonWang/skills \
 安装到 Codex 用户目录 `~/.codex/skills/`：
 
 ```bash
-npx skills add JaxsonWang/skills \
+npx skills add JaxsonWang/agent-toolkit \
   --skill adb-control-android \
   --agent codex \
   --global \
@@ -61,7 +65,7 @@ npx skills add JaxsonWang/skills \
 
 ```bash
 npx skills add \
-  https://github.com/JaxsonWang/skills/tree/main/adb-control-android \
+  https://github.com/JaxsonWang/agent-toolkit/tree/main/adb-control-android \
   --agent codex \
   --copy \
   -y
@@ -79,6 +83,7 @@ npx skills update adb-control-android
 
 - 每个 Skill 使用独立目录并包含 `SKILL.md`。
 - 面向使用者的说明放在对应目录的 `README.md`。
-- MCP 工具使用独立目录并维护自己的配置说明。
+- MCP 工具放在 `mcp/<name>/`，并维护自己的构建、认证和客户端配置说明。
 - 不提交缓存、IDE 配置、测试缓存、Gradle 构建目录或普通编译中间产物。
 - Skill 必需的已签名运行时资产可以保留，并在对应 README 中明确用途和哈希。
+- 不提交 `.env`、本地认证文件、API Key、Token、私钥、证书或 keystore；README 只记录环境变量名和占位符。

@@ -1,0 +1,40 @@
+{
+  "name": "deveco-harmony-mcp-server",
+  "version": "0.1.0",
+  "description": "Local MCP server exposing DevEco/HarmonyOS build, run, log, ArkTS check, UI verification, and knowledge search tools.",
+  "type": "module",
+  "bin": {
+    "deveco-harmony-mcp-server": "./dist/index.js",
+    "deveco-harmony-auth": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "assets",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/postbuild.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/index.js",
+    "inspect": "pnpm dlx @modelcontextprotocol/inspector node dist/index.js",
+    "auth:login": "node dist/cli.js login",
+    "auth:status": "node dist/cli.js status",
+    "auth:logout": "node dist/cli.js logout",
+    "auth:paths": "node dist/cli.js paths"
+  },
+  "dependencies": {
+    "@deveco-codegenie/mcp-bridge": "1.1.11",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "semver": "^7.7.3",
+    "zod": "^4.2.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.2",
+    "@types/semver": "^7.7.1",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@11.7.0"
+}

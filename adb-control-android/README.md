@@ -52,7 +52,7 @@ Android 端：
 在目标项目根目录执行：
 
 ```bash
-npx skills add JaxsonWang/skills \
+npx skills add JaxsonWang/agent-toolkit \
   --skill adb-control-android \
   --agent codex \
   --copy \
@@ -70,7 +70,7 @@ CLI 还会在项目中维护 `skills-lock.json`，用于记录来源和更新状
 ### Codex 用户级安装
 
 ```bash
-npx skills add JaxsonWang/skills \
+npx skills add JaxsonWang/agent-toolkit \
   --skill adb-control-android \
   --agent codex \
   --global \
@@ -89,13 +89,13 @@ npx skills add JaxsonWang/skills \
 交互式选择目标 Agent：
 
 ```bash
-npx skills add JaxsonWang/skills --skill adb-control-android
+npx skills add JaxsonWang/agent-toolkit --skill adb-control-android
 ```
 
 也可以显式传递 Skills CLI 支持的 Agent 名称：
 
 ```bash
-npx skills add JaxsonWang/skills \
+npx skills add JaxsonWang/agent-toolkit \
   --skill adb-control-android \
   --agent claude-code \
   --copy \
@@ -105,7 +105,7 @@ npx skills add JaxsonWang/skills \
 安装前查看仓库中可发现的 Skills：
 
 ```bash
-npx skills add JaxsonWang/skills --list
+npx skills add JaxsonWang/agent-toolkit --list
 ```
 
 ## 在 Agent 中使用
