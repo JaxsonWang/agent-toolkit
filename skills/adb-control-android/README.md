@@ -326,4 +326,4 @@ npx skills update adb-control-android
 - Companion 安装、Accessibility 配置和所有类型化 Root 操作必须由用户明确要求。
 - 旧 observation、跨 session 节点和身份变化后的节点默认 fail-closed。
 - `FLAG_SECURE`、SELinux 和 OEM Root Manager 限制不会因为 Accessibility 或 UID 0 自动消失。
-- 使用前应检查 `SKILL.md`、脚本以及 Companion APK 哈希；Agent Skills 运行时具有 Agent 可用的本地权限。
+- 使用前应检查 `SKILL.md` 和脚本；Agent Skills 运行时具有 Agent 可用的本地权限。

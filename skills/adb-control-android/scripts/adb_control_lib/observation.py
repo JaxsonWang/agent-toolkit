@@ -20,6 +20,11 @@ from .window_views import WindowViewDump, parse_window_view_dump
 
 OBSERVATION_VERSION = 2
 BOUNDS_PATTERN = re.compile(r"^\[(-?\d+),(-?\d+)]\[(-?\d+),(-?\d+)]$")
+UIAUTOMATOR_FALLBACK_CODES = {
+    "UIAUTOMATOR_DUMP_FAILED",
+    "UI_DUMP_INVALID",
+    "UI_XML_PARSE_FAILED",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -537,7 +542,7 @@ class ObservationCapture:
                 xml_text = self._dump_ui_xml(serial)
                 nodes, truncated = parse_ui_xml(xml_text, max_nodes=max_nodes)
             except ControlError as failure:
-                if failure.code != "UIAUTOMATOR_DUMP_FAILED":
+                if failure.code not in UIAUTOMATOR_FALLBACK_CODES:
                     raise
                 window_dump, raw_hierarchy = self._capture_window_views(
                     serial,
@@ -550,6 +555,8 @@ class ObservationCapture:
                 backend = "window_view_dump"
                 text_available = False
                 desc_available = False
+        if not truncated:
+            foreground = reconcile_observation_foreground(foreground, nodes)
         screenshot_bytes = self._capture_screenshot(serial) if include_screenshot else None
         screenshot_dimensions = (
             read_png_dimensions(screenshot_bytes) if screenshot_bytes is not None else (None, None)
@@ -935,6 +942,22 @@ def unique_nodes_by_anchor(nodes: Iterable[UiNode]) -> dict[tuple[str, ...], UiN
         if key is not None:
             grouped.setdefault(key, []).append(node)
     return {key: values[0] for key, values in grouped.items() if len(values) == 1}
+
+
+def reconcile_observation_foreground(
+    foreground: ForegroundInfo,
+    nodes: Iterable[UiNode],
+    *,
+    root_package: str | None = None,
+) -> ForegroundInfo:
+    visible_package = (root_package or "").strip()
+    if not visible_package:
+        node_packages = {node.package_name for node in nodes if node.package_name}
+        if len(node_packages) == 1:
+            visible_package = next(iter(node_packages))
+    if not visible_package or visible_package == foreground.package:
+        return foreground
+    return ForegroundInfo(package=visible_package, component="")
 
 
 def _bool_attr(element: ET.Element, name: str, default: bool = False) -> bool:

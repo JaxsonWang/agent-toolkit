@@ -257,6 +257,7 @@ def _flatten_views(
 ) -> tuple[list[WindowViewNode], bool]:
     nodes: list[WindowViewNode] = []
     truncated = False
+    viewport: tuple[int, int, int, int] | None = None
 
     def visit(
         properties: dict[str, Any],
@@ -269,7 +270,7 @@ def _flatten_views(
         inherited_scroll: tuple[int, int, int, int] | None,
         inherited_visible: bool,
     ) -> None:
-        nonlocal truncated
+        nonlocal truncated, viewport
         if truncated:
             return
         left = parent_left + _int_property(properties, "layout:left") - parent_scroll_x
@@ -279,6 +280,9 @@ def _flatten_views(
         width = max(0, _int_property(properties, "layout:width"))
         height = max(0, _int_property(properties, "layout:height"))
         bounds = (left, top, left + width, top + height)
+        if viewport is None:
+            viewport = bounds
+        visible_bounds = _intersect_bounds(bounds, viewport)
         class_name = str(properties.get("meta:__name__", ""))
         resource_id = _normalize_resource_id(properties.get("id"), package)
         clickable = bool(properties.get("misc:clickable", False))
@@ -292,11 +296,11 @@ def _flatten_views(
             and width > 0
             and height > 0
         )
-        click_target = bounds if clickable else inherited_click
-        scroll_target = bounds if scrollable else inherited_scroll
+        click_target = visible_bounds if clickable and visible_bounds else inherited_click
+        scroll_target = visible_bounds if scrollable and visible_bounds else inherited_scroll
         focused = bool(properties.get("focus:isFocused", False))
         meaningful = bool(resource_id or clickable or scrollable or editable or focused)
-        if visible and meaningful:
+        if visible and visible_bounds and meaningful:
             if len(nodes) >= max_nodes:
                 truncated = True
                 return
@@ -306,7 +310,7 @@ def _flatten_views(
                     class_name=class_name,
                     resource_id=resource_id,
                     package_name=package,
-                    bounds=bounds,
+                    bounds=visible_bounds,
                     clickable=clickable,
                     scrollable=scrollable,
                     focusable=bool(properties.get("focus:isFocusable", False)),
@@ -342,6 +346,17 @@ def _flatten_views(
 
     visit(root, (0,), window_left, window_top, 0, 0, None, None, True)
     return nodes, truncated
+
+
+def _intersect_bounds(
+    first: tuple[int, int, int, int],
+    second: tuple[int, int, int, int],
+) -> tuple[int, int, int, int] | None:
+    left = max(first[0], second[0])
+    top = max(first[1], second[1])
+    right = min(first[2], second[2])
+    bottom = min(first[3], second[3])
+    return (left, top, right, bottom) if right > left and bottom > top else None
 
 
 def _name_properties(value: Any, names: dict[int, str]) -> Any:

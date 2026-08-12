@@ -16,7 +16,12 @@ from typing import Any
 
 from .adb import AdbClient
 from .errors import ControlError
-from .observation import Observation, UiNode, read_png_dimensions
+from .observation import (
+    Observation,
+    UiNode,
+    read_png_dimensions,
+    reconcile_observation_foreground,
+)
 
 
 PROTOCOL_VERSION = 2
@@ -313,10 +318,21 @@ class CompanionClient:
         sent = False
         timeout = timeout_seconds or self.timeout_seconds
         try:
-            forward = self.adb.run(
-                ["-s", self.serial, "forward", "tcp:0", f"localabstract:{ABSTRACT_SOCKET}"],
-                timeout_seconds=10,
-            )
+            try:
+                forward = self.adb.run(
+                    [
+                        "-s",
+                        self.serial,
+                        "forward",
+                        "tcp:0",
+                        f"localabstract:{ABSTRACT_SOCKET}",
+                    ],
+                    timeout_seconds=10,
+                )
+            except ControlError as failure:
+                raise CompanionUnavailable(
+                    f"adb forward failed before request send: {failure.message}"
+                ) from failure
             try:
                 port = int(forward.text.strip())
             except ValueError as failure:
@@ -473,11 +489,16 @@ class CompanionObservationCapture:
             screenshot_path = str(screenshot_file.resolve())
 
         observation_path = directory / "observation.json"
+        foreground = reconcile_observation_foreground(
+            self.adb.foreground_info(serial),
+            nodes,
+            root_package=str(result.get("package") or ""),
+        )
         observation = Observation(
             observation_id=snapshot_id,
             created_at=created_at,
             serial=serial,
-            foreground=self.adb.foreground_info(serial),
+            foreground=foreground,
             display=self.adb.display_info(serial),
             xml_sha256=hierarchy_sha256,
             nodes=nodes,

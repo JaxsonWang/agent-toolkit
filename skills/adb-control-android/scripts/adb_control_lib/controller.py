@@ -221,7 +221,7 @@ class AndroidController:
             tool="tap",
         )
         if companion is not None:
-            return companion
+            return {**companion, "point": {"x": point[0], "y": point[1]}}
         self.adb.shell(self.serial, ["input", "tap", str(point[0]), str(point[1])])
         return self._delivered_result("tap", point={"x": point[0], "y": point[1]})
 
@@ -253,13 +253,16 @@ class AndroidController:
             tool="tap_area",
         )
         if companion is not None:
-            companion["area"] = {
-                "x1": first[0],
-                "y1": first[1],
-                "x2": second[0],
-                "y2": second[1],
+            return {
+                **companion,
+                "area": {
+                    "x1": first[0],
+                    "y1": first[1],
+                    "x2": second[0],
+                    "y2": second[1],
+                },
+                "point": {"x": center[0], "y": center[1]},
             }
-            return companion
         self.adb.shell(self.serial, ["input", "tap", str(center[0]), str(center[1])])
         return self._delivered_result(
             "tap_area",
@@ -321,7 +324,11 @@ class AndroidController:
             tool="long_press",
         )
         if companion is not None:
-            return companion
+            return {
+                **companion,
+                "point": {"x": point[0], "y": point[1]},
+                "duration_ms": duration,
+            }
         self.adb.shell(
             self.serial,
             [
@@ -423,7 +430,12 @@ class AndroidController:
             tool="swipe",
         )
         if companion is not None:
-            return companion
+            return {
+                **companion,
+                "start": {"x": start[0], "y": start[1]},
+                "end": {"x": end[0], "y": end[1]},
+                "duration_ms": duration,
+            }
         self.adb.shell(
             self.serial,
             [
@@ -547,7 +559,7 @@ class AndroidController:
         if not result["ok"]:
             result["code"] = verification["status"]
             result["message"] = verification["message"]
-        return result
+        return _with_target_context(result, requested_observation, target_index)
 
     def input_text(
         self,
@@ -578,7 +590,11 @@ class AndroidController:
             )
             if companion is not None:
                 return companion
-        return self._input_text_adb(text, observation, target_index)
+        return _with_target_context(
+            self._input_text_adb(text, observation, target_index),
+            observation,
+            target_index,
+        )
 
     def clear_text(
         self,
@@ -612,7 +628,7 @@ class AndroidController:
             observation=observation,
             index=target_index,
         )
-        return result
+        return _with_target_context(result, observation, target_index)
 
     def replace_text(
         self,
@@ -657,7 +673,7 @@ class AndroidController:
             index=target_index,
         )
         if not cleared.get("ok"):
-            return {
+            result = {
                 "ok": False,
                 "tool": "replace_text",
                 "serial": self.serial,
@@ -669,8 +685,9 @@ class AndroidController:
                 "input": None,
                 "verified": False,
             }
+            return _with_target_context(result, observation, target_index)
         if encoded is None:
-            return {
+            result = {
                 "ok": True,
                 "tool": "replace_text",
                 "serial": self.serial,
@@ -681,11 +698,12 @@ class AndroidController:
                 "observed_text": "",
                 "note": "Replacement was completed by the verified clear operation.",
             }
+            return _with_target_context(result, observation, target_index)
         typed = self._deliver_adb_text(text, encoded)
         time.sleep(settle_ms / 1_000)
         after = self._focused_editable_observation()
         verified = _same_text_target(target, after) and not after.password and after.text == text
-        return {
+        result = {
             "ok": verified,
             "tool": "replace_text",
             "serial": self.serial,
@@ -707,6 +725,7 @@ class AndroidController:
                 }
             ),
         }
+        return _with_target_context(result, observation, target_index)
 
     def paste_text(self, text: str) -> dict[str, Any]:
         _validate_text_length(text, MAX_CLIPBOARD_TEXT_CHARS, "paste-text", allow_empty=True)
@@ -758,7 +777,7 @@ class AndroidController:
                 tool="press_key",
             )
             if companion is not None:
-                return companion
+                return {**companion, "key": normalized}
         self.adb.shell(self.serial, ["input", "keyevent", keycode])
         return self._delivered_result("press_key", key=normalized, keycode=keycode)
 
@@ -1604,7 +1623,11 @@ class AndroidController:
             result = self.companion.call(operation, params)
         except CompanionUnavailable as failure:
             raise self._companion_unavailable(failure) from failure
-        return self._companion_result(operation, result)
+        return _with_target_context(
+            self._companion_result(operation, result),
+            observation,
+            index,
+        )
 
     def _validate_observation_policy(self, observation: Observation) -> None:
         if self.backend_policy == "companion" and observation.backend != COMPANION_BACKEND:
@@ -1696,6 +1719,20 @@ class AndroidController:
             {"failure": str(failure)},
             exit_code=5,
         )
+
+
+def _with_target_context(
+    result: dict[str, Any],
+    observation: Observation | None,
+    index: int | None,
+) -> dict[str, Any]:
+    if observation is None or index is None:
+        return result
+    return {
+        **result,
+        "observation_id": observation.observation_id,
+        "index": index,
+    }
 
 
 def match_live_node(target: UiNode, live_nodes: Iterable[UiNode]) -> UiNode:

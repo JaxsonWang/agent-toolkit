@@ -14,7 +14,13 @@ nodes[index]
 artifact path
 ```
 
+`foreground` follows the visible root window: Companion uses its snapshot package, while ADB
+uses a single package from a complete hierarchy when Android reports only a background resumed
+activity. A multi-package hierarchy keeps the activity-derived foreground component.
+
 ADB observations persist hierarchy hashes and live-match nodes again before an element action. Companion observations persist service lifecycle state:
+
+The Window View Dump fallback excludes fully off-screen views and clips partially visible node and action bounds to the visible root window.
 
 ```text
 service_session_id
@@ -68,6 +74,7 @@ Host selectors are exact conjunctions of declared `resource_id`, `text`, `desc`,
 - `uiautomator` and `window_view_dump` observations execute only through the ADB live-match path.
 - A Companion snapshot is not converted into an ADB coordinate action.
 - An ADB observation is not sent to Companion as a node reference.
+- Targeted action results echo the owning `observation_id` and node `index` on both backends.
 
 This prevents two backends with different identity and freshness models from treating the same integer index as interchangeable.
 

@@ -122,5 +122,5 @@ npx skills update <skill-name>
 - 仅当 Skill 还包含需要独立交付的人类安装说明或运行时资产说明时添加目录级 `README.md`；Agent 的核心使用说明写在 `SKILL.md`。
 - MCP 工具放在 `mcp/<name>/`，并维护自己的构建、认证和客户端配置说明。
 - 不提交缓存、IDE 配置、测试缓存、Gradle 构建目录或普通编译中间产物。
-- Skill 必需的已签名运行时资产可以保留，并在对应 README 中明确用途和哈希。
+- Skill 必需的已签名运行时资产可以保留，并在对应 README 中明确用途和版本。
 - 不提交 `.env`、本地认证文件、API Key、Token、私钥、证书或 keystore；README 只记录环境变量名和占位符。

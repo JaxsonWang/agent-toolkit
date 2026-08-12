@@ -238,12 +238,12 @@ class AdbClient:
     def foreground_info(self, serial: str) -> ForegroundInfo:
         window = self.shell(
             serial,
-            ["dumpsys", "window", "windows"],
+            ["dumpsys", "window"],
             timeout_seconds=10,
             check=False,
         ).text
         parsed = parse_foreground(window)
-        if parsed.component:
+        if parsed.package:
             return parsed
         activities = self.shell(
             serial,
@@ -321,6 +321,8 @@ def parse_rotation(output: str) -> int | None:
 
 
 def parse_foreground(output: str) -> ForegroundInfo:
+    if re.search(r"(?m)^\s*mCurrentFocus=.*\bNotificationShade}\s*$", output):
+        return ForegroundInfo(package="com.android.systemui", component="")
     patterns = (
         r"mCurrentFocus=.*?\s([A-Za-z0-9._]+/[A-Za-z0-9._$]+)",
         r"mFocusedApp=.*?\s([A-Za-z0-9._]+/[A-Za-z0-9._$]+)",

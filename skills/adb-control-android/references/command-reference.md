@@ -75,6 +75,9 @@ python3 scripts/adb_control.py --serial SERIAL tap \
   --x X --y Y
 ```
 
+Coordinate gesture results echo the normalized screen `point`, `start`/`end`, area, and duration
+that were actually sent, regardless of whether Companion or ADB executed the action.
+
 ## Node actions
 
 ```bash
@@ -171,6 +174,8 @@ python3 scripts/adb_control.py --serial SERIAL wait-node \
   --until enabled \
   --timeout-ms 10000
 ```
+
+`press-key` results echo the normalized `key` on both Companion and ADB execution paths.
 
 `launch-app` returns `LAUNCH_FAILED` unless Android reports a successful `am start -W` or launcher event.
 

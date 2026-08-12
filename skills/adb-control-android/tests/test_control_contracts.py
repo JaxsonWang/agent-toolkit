@@ -15,7 +15,12 @@ from unittest.mock import MagicMock, Mock, patch
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
-from adb_control_lib.adb import AdbResult, DisplayInfo, ForegroundInfo  # noqa: E402
+from adb_control_lib.adb import (  # noqa: E402
+    AdbClient,
+    AdbResult,
+    DisplayInfo,
+    ForegroundInfo,
+)
 from adb_control_lib import cli as cli_module  # noqa: E402
 from adb_control_lib.companion import (  # noqa: E402
     CompanionClient,
@@ -30,11 +35,13 @@ from adb_control_lib.errors import ControlError  # noqa: E402
 from adb_control_lib.observation import (  # noqa: E402
     NodeSelector,
     Observation,
+    ObservationCapture,
     Rect,
     UiNode,
     node_condition_met,
     select_unique_node,
 )
+from adb_control_lib.window_views import _flatten_views  # noqa: E402
 
 
 def make_node(anchor: str, x: int, y: int, *, text: str = "") -> UiNode:
@@ -92,8 +99,66 @@ def make_observation(
     )
 
 
+def make_capture_adb(package: str, component: str) -> Mock:
+    adb = Mock()
+    adb.display_info.return_value = DisplayInfo(
+        width=1080,
+        height=2400,
+        density=420,
+        rotation=0,
+    )
+    adb.foreground_info.return_value = ForegroundInfo(
+        package=package,
+        component=component,
+    )
+    return adb
+
+
 class ScrollEvidenceTests(unittest.TestCase):
     BOUNDS = Rect(0, 0, 1080, 2400)
+
+    def test_targeted_adb_scroll_echoes_observation_context(self) -> None:
+        target = replace(
+            make_node("dev.example:id/list", 0, 0),
+            bounds=self.BOUNDS,
+            scrollable=True,
+        )
+        first = replace(make_node("a", 20, 100), index=1)
+        second = replace(make_node("b", 20, 200), index=2)
+        before = replace(
+            make_observation([target, first, second]),
+            observation_id="adb-observation",
+        )
+        after = make_observation(
+            [
+                target,
+                replace(first, bounds=Rect(20, 80, 30, 90)),
+                replace(second, bounds=Rect(20, 180, 30, 190)),
+            ]
+        )
+        controller = object.__new__(AndroidController)
+        controller.serial = "SERIAL"
+        controller.backend_policy = "adb"
+        controller.adb = Mock()
+        controller.capture = Mock()
+        controller.capture.capture.return_value = after
+        controller._validated_live_node = Mock(return_value=(before, target))
+
+        with (
+            patch("adb_control_lib.controller.Observation.load", return_value=before),
+            patch("adb_control_lib.controller.time.sleep", return_value=None),
+        ):
+            result = controller.scroll(
+                "down",
+                300,
+                100,
+                observation_path=Path("observation.json"),
+                index=0,
+            )
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["observation_id"], "adb-observation")
+        self.assertEqual(result["index"], 0)
 
     def test_one_moving_anchor_is_not_proof(self) -> None:
         before = make_observation([make_node("a", 20, 100)])
@@ -143,6 +208,30 @@ class ScrollEvidenceTests(unittest.TestCase):
         self.assertEqual(
             infer_scroll_movement(before, dispersed, self.BOUNDS, "down")["status"],
             "OUTCOME_UNKNOWN",
+        )
+
+
+class AdbStateTests(unittest.TestCase):
+    def test_notification_shade_is_the_visible_system_ui_foreground(self) -> None:
+        adb = object.__new__(AdbClient)
+        adb.shell = Mock(
+            return_value=AdbResult(
+                0,
+                b"mCurrentFocus=Window{8f199a7 u0 NotificationShade}\n"
+                b"mFocusedApp=ActivityRecord{1 u0 com.whatsapp/.MainActivity t1}\n",
+                b"",
+            )
+        )
+
+        foreground = adb.foreground_info("SERIAL")
+
+        self.assertEqual(foreground.package, "com.android.systemui")
+        self.assertEqual(foreground.component, "")
+        adb.shell.assert_called_once_with(
+            "SERIAL",
+            ["dumpsys", "window"],
+            timeout_seconds=10,
+            check=False,
         )
 
 
@@ -381,6 +470,55 @@ class NodeSelectorTests(unittest.TestCase):
         )
 
 class TextWorkflowTests(unittest.TestCase):
+    def test_targeted_adb_input_and_clear_echo_observation_context(self) -> None:
+        target = make_editable("old")
+        observation = replace(
+            make_observation([target]),
+            observation_id="adb-observation",
+        )
+        controller = object.__new__(AndroidController)
+        controller.serial = "SERIAL"
+        controller.backend_policy = "adb"
+        controller._input_text_adb = Mock(return_value={"ok": True})
+        controller._clear_text_adb = Mock(
+            return_value=({"ok": True, "verified": True}, target)
+        )
+
+        with patch(
+            "adb_control_lib.controller.Observation.load",
+            return_value=observation,
+        ):
+            typed = controller.input_text(
+                "new",
+                observation_path=Path("observation.json"),
+                index=0,
+            )
+            cleared = controller.clear_text(
+                observation_path=Path("observation.json"),
+                index=0,
+            )
+
+        for result in (typed, cleared):
+            self.assertEqual(result["observation_id"], "adb-observation")
+            self.assertEqual(result["index"], 0)
+
+    def test_focused_adb_text_actions_do_not_invent_observation_context(self) -> None:
+        target = make_editable("")
+        controller = object.__new__(AndroidController)
+        controller.serial = "SERIAL"
+        controller._try_companion_action = Mock(return_value=None)
+        controller._input_text_adb = Mock(return_value={"ok": True})
+        controller._clear_text_adb = Mock(
+            return_value=({"ok": True, "verified": True}, target)
+        )
+
+        typed = AndroidController.input_text(controller, "new")
+        cleared = AndroidController.clear_text(controller)
+
+        for result in (typed, cleared):
+            self.assertNotIn("observation_id", result)
+            self.assertNotIn("index", result)
+
     def test_adb_replace_delivers_without_rechecking_the_text_target(self) -> None:
         target = make_editable("old value")
         controller = object.__new__(AndroidController)
@@ -404,16 +542,22 @@ class TextWorkflowTests(unittest.TestCase):
             )
 
         self.assertTrue(result["ok"])
+        self.assertNotIn("observation_id", result)
+        self.assertNotIn("index", result)
         controller._try_companion_action.assert_called_once()
         controller._clear_text_adb.assert_called_once()
         controller._deliver_adb_text.assert_called_once_with("new value", "new%svalue")
         controller._input_text_adb.assert_not_called()
 
-    def test_empty_adb_replace_reuses_the_verified_clear_result(self) -> None:
+    def test_empty_targeted_adb_replace_reuses_clear_and_echoes_context(self) -> None:
         target = make_editable("")
+        observation = replace(
+            make_observation([target]),
+            observation_id="adb-observation",
+        )
         controller = object.__new__(AndroidController)
         controller.serial = "SERIAL"
-        controller._try_companion_action = Mock(return_value=None)
+        controller.backend_policy = "adb"
         controller._clear_text_adb = Mock(
             return_value=({"ok": True, "verified": True}, target)
         )
@@ -422,16 +566,24 @@ class TextWorkflowTests(unittest.TestCase):
             side_effect=AssertionError("empty replacement observed the cleared field twice")
         )
 
-        result = AndroidController.replace_text(
-            controller,
-            "",
-            delete_count=None,
-            settle_ms=100,
-        )
+        with patch(
+            "adb_control_lib.controller.Observation.load",
+            return_value=observation,
+        ):
+            result = AndroidController.replace_text(
+                controller,
+                "",
+                delete_count=None,
+                settle_ms=100,
+                observation_path=Path("observation.json"),
+                index=0,
+            )
 
         self.assertTrue(result["ok"])
         self.assertEqual(result["method"], "CLEAR_ONLY")
         self.assertEqual(result["observed_text"], "")
+        self.assertEqual(result["observation_id"], "adb-observation")
+        self.assertEqual(result["index"], 0)
         controller._deliver_adb_text.assert_not_called()
         controller._focused_editable_observation.assert_not_called()
 
@@ -469,6 +621,8 @@ class TextWorkflowTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertEqual(result["code"], "REPLACE_ABORTED")
         self.assertEqual(result["clear"]["code"], "CLEAR_VERIFICATION_FAILED")
+        self.assertEqual(result["observation_id"], "observation")
+        self.assertEqual(result["index"], 0)
         controller._deliver_adb_text.assert_not_called()
 
     def test_adb_replace_verifies_the_same_field_after_text_changes(self) -> None:
@@ -501,6 +655,8 @@ class TextWorkflowTests(unittest.TestCase):
 
         self.assertTrue(result["ok"])
         self.assertTrue(result["verified"])
+        self.assertEqual(result["observation_id"], "observation")
+        self.assertEqual(result["index"], 0)
         controller._deliver_adb_text.assert_called_once_with("new", "new")
 
     def test_invalid_clear_parameters_fail_before_targeting_or_text_actions(self) -> None:
@@ -805,6 +961,171 @@ class CompanionObservationTests(unittest.TestCase):
         self.assertEqual(failure.exception.code, "SCREENSHOT_FAILED")
         self.assertEqual(failure.exception.details["android_error"], 2)
 
+    def test_snapshot_package_replaces_background_resumed_activity(self) -> None:
+        system_ui_node = replace(
+            make_node("com.android.systemui:id/keyguard_root", 0, 0),
+            package_name="com.android.systemui",
+        )
+        client = Mock()
+        client.call.return_value = {
+            "ok": True,
+            "snapshot_id": "snapshot",
+            "service_session_id": "session",
+            "content_generation": 1,
+            "expires_at": "2026-08-12T00:00:45Z",
+            "package": "com.android.systemui",
+            "ui_tree_truncated": False,
+            "nodes": [system_ui_node.to_dict()],
+            "screenshot": {"attached": False},
+        }
+        adb = make_capture_adb(
+            "com.whatsapp",
+            "com.whatsapp/.home.ui.HomeActivity",
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            capture = CompanionObservationCapture(adb, client, Path(directory))
+            observation = capture.capture(
+                "SERIAL",
+                include_screenshot=False,
+                max_nodes=500,
+                output_directory=Path(directory) / "capture",
+            )
+
+        self.assertEqual(observation.foreground.package, "com.android.systemui")
+        self.assertEqual(observation.foreground.component, "")
+
+
+class AdbObservationTests(unittest.TestCase):
+    def test_window_view_fallback_keeps_only_the_visible_window_region(self) -> None:
+        root = {
+            "meta:__name__": "android.widget.FrameLayout",
+            "meta:__childCount__": 2,
+            "meta:__child__0": {
+                "meta:__name__": "android.widget.Button",
+                "meta:__childCount__": 0,
+                "layout:left": 90,
+                "layout:top": 10,
+                "layout:width": 30,
+                "layout:height": 20,
+                "misc:clickable": True,
+                "misc:visibility": 0,
+                "id": "id/partial",
+            },
+            "meta:__child__1": {
+                "meta:__name__": "android.widget.Button",
+                "meta:__childCount__": 0,
+                "layout:left": 110,
+                "layout:top": 10,
+                "layout:width": 30,
+                "layout:height": 20,
+                "misc:clickable": True,
+                "misc:visibility": 0,
+                "id": "id/offscreen",
+            },
+            "layout:left": 0,
+            "layout:top": 0,
+            "layout:width": 100,
+            "layout:height": 200,
+            "misc:visibility": 0,
+        }
+
+        nodes, truncated = _flatten_views(
+            root,
+            package="dev.example",
+            window_left=0,
+            window_top=0,
+            max_nodes=500,
+        )
+
+        self.assertFalse(truncated)
+        self.assertEqual(len(nodes), 1)
+        self.assertEqual(nodes[0].resource_id, "dev.example:id/partial")
+        self.assertEqual(nodes[0].bounds, (90, 10, 100, 30))
+        self.assertEqual(nodes[0].action_bounds, (90, 10, 100, 30))
+
+    def test_single_hierarchy_package_replaces_background_resumed_activity(self) -> None:
+        adb = make_capture_adb(
+            "com.whatsapp",
+            "com.whatsapp/.home.ui.HomeActivity",
+        )
+        capture = ObservationCapture(adb, Path("artifacts"))
+        capture._ui_automation_active = Mock(return_value=False)
+        capture._dump_ui_xml = Mock(
+            return_value=(
+                '<hierarchy><node resource-id="com.android.systemui:id/keyguard_root" '
+                'class="android.widget.FrameLayout" package="com.android.systemui" '
+                'bounds="[0,0][1080,2400]" /></hierarchy>'
+            )
+        )
+
+        observation = capture.capture(
+            "SERIAL",
+            include_screenshot=False,
+            max_nodes=500,
+            persist=False,
+        )
+
+        self.assertEqual(observation.foreground.package, "com.android.systemui")
+        self.assertEqual(observation.foreground.component, "")
+
+    def test_multi_package_hierarchy_keeps_activity_foreground(self) -> None:
+        adb = make_capture_adb(
+            "com.android.launcher",
+            "com.android.launcher/.Launcher",
+        )
+        capture = ObservationCapture(adb, Path("artifacts"))
+        capture._ui_automation_active = Mock(return_value=False)
+        capture._dump_ui_xml = Mock(
+            return_value=(
+                '<hierarchy><node resource-id="com.android.launcher:id/root" '
+                'class="android.widget.FrameLayout" package="com.android.launcher" '
+                'bounds="[0,0][1080,2400]" /><node '
+                'resource-id="com.coloros.alarmclock:id/overlay" '
+                'class="android.widget.FrameLayout" package="com.coloros.alarmclock" '
+                'bounds="[100,100][900,900]" /></hierarchy>'
+            )
+        )
+
+        observation = capture.capture(
+            "SERIAL",
+            include_screenshot=False,
+            max_nodes=500,
+            persist=False,
+        )
+
+        self.assertEqual(observation.foreground.package, "com.android.launcher")
+        self.assertEqual(observation.foreground.component, "com.android.launcher/.Launcher")
+
+    def test_invalid_uiautomator_xml_uses_existing_window_view_fallback(self) -> None:
+        adb = make_capture_adb("dev.example", "dev.example/.MainActivity")
+        capture = ObservationCapture(adb, Path("artifacts"))
+        capture._ui_automation_active = Mock(return_value=False)
+        capture._dump_ui_xml = Mock(return_value="<hierarchy><node>")
+        capture._capture_window_views = Mock(
+            return_value=(
+                SimpleNamespace(
+                    entry_name="dev.example/.MainActivity",
+                    nodes=(),
+                    truncated=False,
+                ),
+                b"window-view-archive",
+            )
+        )
+
+        observation = capture.capture(
+            "SERIAL",
+            include_screenshot=False,
+            max_nodes=500,
+            persist=False,
+        )
+
+        self.assertEqual(observation.backend, "window_view_dump")
+        fallback_failure = capture._capture_window_views.call_args.kwargs[
+            "uiautomator_failure"
+        ]
+        self.assertEqual(fallback_failure.code, "UI_XML_PARSE_FAILED")
+
 
 class BackendRoutingTests(unittest.TestCase):
     def test_observe_defaults_to_complete_supported_tree_limit(self) -> None:
@@ -831,6 +1152,89 @@ class BackendRoutingTests(unittest.TestCase):
             timeout_seconds=None,
         )
 
+    def test_companion_coordinate_actions_echo_normalized_execution_context(self) -> None:
+        controller = object.__new__(AndroidController)
+        controller.serial = "SERIAL"
+        controller.adb = Mock()
+        controller._resolve_points = Mock(
+            side_effect=[
+                ((10, 20),),
+                ((10, 20), (30, 40)),
+                ((10, 20),),
+                ((10, 20), (30, 40)),
+            ]
+        )
+        controller._try_companion_action = Mock(
+            side_effect=lambda *args, **kwargs: {
+                "ok": True,
+                "executor": "companion",
+            }
+        )
+
+        tap = controller.tap(
+            x=1,
+            y=2,
+            coordinate_space="screen",
+            observation_path=None,
+        )
+        area = controller.tap_area(
+            x1=1,
+            y1=2,
+            x2=3,
+            y2=4,
+            coordinate_space="screen",
+            observation_path=None,
+        )
+        long_press = controller.long_press(
+            x=1,
+            y=2,
+            duration_ms=800,
+            coordinate_space="screen",
+            observation_path=None,
+        )
+        swipe = controller.swipe(
+            x1=1,
+            y1=2,
+            x2=3,
+            y2=4,
+            duration_ms=500,
+            coordinate_space="screen",
+            observation_path=None,
+        )
+
+        self.assertEqual(tap["point"], {"x": 10, "y": 20})
+        self.assertEqual(area["area"], {"x1": 10, "y1": 20, "x2": 30, "y2": 40})
+        self.assertEqual(area["point"], {"x": 20, "y": 30})
+        self.assertEqual(long_press["point"], {"x": 10, "y": 20})
+        self.assertEqual(long_press["duration_ms"], 800)
+        self.assertEqual(swipe["start"], {"x": 10, "y": 20})
+        self.assertEqual(swipe["end"], {"x": 30, "y": 40})
+        self.assertEqual(swipe["duration_ms"], 500)
+
+    def test_companion_global_key_echoes_normalized_key(self) -> None:
+        controller = object.__new__(AndroidController)
+        controller.serial = "SERIAL"
+        controller.adb = Mock()
+        controller._try_companion_action = Mock(
+            return_value={
+                "ok": True,
+                "tool": "press_key",
+                "serial": "SERIAL",
+                "executor": "companion",
+                "method": "GLOBAL_ACTION_BACK",
+            }
+        )
+
+        result = AndroidController.press_key(controller, " back ")
+
+        self.assertEqual(result["key"], "BACK")
+        controller._try_companion_action.assert_called_once_with(
+            "press_key",
+            {"key": "BACK"},
+            tool="press_key",
+        )
+        controller.adb.shell.assert_not_called()
+
     def test_auto_uses_adb_only_when_action_was_not_sent(self) -> None:
         companion = Mock()
         companion.call.side_effect = CompanionUnavailable("not connected")
@@ -843,6 +1247,20 @@ class BackendRoutingTests(unittest.TestCase):
 
         self.assertIsNone(result)
         companion.call.assert_called_once()
+
+    def test_forward_setup_failure_is_unavailable_before_request_send(self) -> None:
+        adb = Mock()
+        adb.run.side_effect = ControlError(
+            "ADB_COMMAND_FAILED",
+            "adb forward failed.",
+            exit_code=3,
+        )
+        client = CompanionClient(adb, "SERIAL")
+
+        with self.assertRaises(CompanionUnavailable) as failure:
+            client._round_trip({"operation": "tap"})
+
+        self.assertIn("adb forward failed", str(failure.exception))
 
     def test_auto_does_not_fallback_after_protocol_mismatch_response(self) -> None:
         companion = Mock()
@@ -1151,6 +1569,30 @@ class BackendRoutingTests(unittest.TestCase):
 
 
 class ObservationValidationTests(unittest.TestCase):
+    def test_companion_node_action_echoes_observation_context(self) -> None:
+        node = make_node("dev.example:id/submit", 10, 20)
+        observation = replace(
+            make_observation([node], backend="companion_accessibility"),
+            observation_id="snapshot",
+            service_session_id="session",
+            content_generation=1,
+        )
+        companion = Mock()
+        companion.call.return_value = {"ok": True, "delivered": True}
+        controller = object.__new__(AndroidController)
+        controller.serial = "SERIAL"
+        controller.backend_policy = "auto"
+        controller.companion = companion
+
+        with patch(
+            "adb_control_lib.controller.Observation.load",
+            return_value=observation,
+        ):
+            result = controller.tap_element(Path("observation.json"), 0)
+
+        self.assertEqual(result["observation_id"], "snapshot")
+        self.assertEqual(result["index"], 0)
+
     def test_companion_node_action_rejects_a_foreign_device_observation(self) -> None:
         observation = replace(
             make_observation([make_editable("value")], backend="companion_accessibility"),
