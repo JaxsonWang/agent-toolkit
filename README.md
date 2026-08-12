@@ -1,22 +1,59 @@
 # Agent Toolkit
 
-JaxsonWang 维护的可复用 Agent Skills 与 MCP 工具集合。
-
 ## 目录
 
 ### Skills
 
-| 名称 | 说明 | 文档 |
-| --- | --- | --- |
-| `adb-control-android` | Companion APK 优先、纯 ADB 保底、Root 可选增强的 Android 观察与控制 Skill | [README](skills/adb-control-android/README.md) · [SKILL.md](skills/adb-control-android/SKILL.md) |
+| 名称                      | 说明                                                                      | 文档                                                                                             |
+| ------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `adb-control-android`     | Companion APK 优先、纯 ADB 保底、Root 可选增强的 Android 观察与控制 Skill | [README](skills/adb-control-android/README.md) · [SKILL.md](skills/adb-control-android/SKILL.md) |
+| `arkts-grammar-standards` | ArkTS/ArkUI 语法约束、SDK 签名速查、UI 结构规则与生成后校验流程           | [SKILL.md](skills/arkts-grammar-standards/SKILL.md)                                              |
+| `arkts-error-fixes`       | ArkTS 编译和类型错误诊断库、修复规则与 `.ets` 正反例集合                  | [SKILL.md](skills/arkts-error-fixes/SKILL.md)                                                    |
+| `arkts-runtime-fix`       | HarmonyOS JSCrash、faultlogger 和 hilog 证据驱动诊断流程                  | [SKILL.md](skills/arkts-runtime-fix/SKILL.md)                                                    |
+| `deveco-create-project`   | 自包含 ArkTS 工程创建、DevEco SDK 检测和工程完整性验证                    | [SKILL.md](skills/deveco-create-project/SKILL.md)                                                |
 
 ### MCP
 
-| 名称 | 说明 | 文档 |
-| --- | --- | --- |
+| 名称                        | 说明                                                                                                            | 文档                                              |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
 | `deveco-harmony-mcp-server` | 面向 HarmonyOS / DevEco Studio 的本地 STDIO MCP Server，提供构建、运行、日志、ArkTS 检查、UI 验证和知识搜索工具 | [README](mcp/deveco-harmony-mcp-server/README.md) |
 
 MCP Server 位于 [`mcp/`](mcp/) 目录。每个 MCP 独立维护安装、构建、客户端配置和环境变量说明；`npx skills add` 只负责安装 Agent Skills，不负责构建或注册 MCP Server。
+
+## DevEco/HarmonyOS 推荐组合
+
+HarmonyOS 开发建议同时配置以下两层：
+
+- **知识与工作流层**：`arkts-grammar-standards`、`arkts-error-fixes`、`arkts-runtime-fix`、`deveco-create-project`。
+- **执行层**：[`deveco-harmony-mcp-server`](mcp/deveco-harmony-mcp-server/README.md)，提供 `switch_cwd`、`arkts_check`、`build_project`、`start_app`、`hdc_log`、`verify_ui` 和 `arkts_knowledge_search` 等工具。
+
+推荐顺序：
+
+1. 安装上面的 4 个 Skills。
+2. 安装、构建并登录 `deveco-harmony-mcp-server`。
+3. 在目标 HarmonyOS 项目中注册 MCP，并把项目根目录设为 `cwd`。
+4. 重启 Codex / Claude，使 Skills 和 MCP 进程同时生效。
+5. 按“规则生成 → `arkts_check` → `build_project` → `start_app` → 按需 `verify_ui`”执行。
+
+Skills 没有 MCP 时仍可做静态规则、参考库和私有脚本处理，但不应把未执行的构建、设备或 UI 验证报告为成功。MCP 没有 Skills 时仍可直接调用工具，但不会自动获得生成约束、错误知识库、崩溃诊断和自包含建项流程。
+
+一次安装全部 4 个 DevEco/HarmonyOS Skills：
+
+```bash
+for skill in \
+  arkts-grammar-standards \
+  arkts-error-fixes \
+  arkts-runtime-fix \
+  deveco-create-project
+do
+  npx skills add JaxsonWang/agent-toolkit \
+    --skill "$skill" \
+    --agent codex \
+    --global \
+    --copy \
+    -y
+done
+```
 
 ## 安装 Skills
 
@@ -76,13 +113,13 @@ npx skills add \
 ## 更新
 
 ```bash
-npx skills update adb-control-android
+npx skills update <skill-name>
 ```
 
 ## 仓库约定
 
-- Skill 放在 `skills/<name>/`，每个目录必须包含 `SKILL.md`。
-- 面向使用者的说明放在对应目录的 `README.md`。
+- Skill 放在 `skills/<name>/`，每个目录必须包含 `SKILL.md`，详细知识按需拆分到 `references/`，可执行逻辑放在 `scripts/`，输出模板放在 `assets/`。
+- 仅当 Skill 还包含需要独立交付的人类安装说明或运行时资产说明时添加目录级 `README.md`；Agent 的核心使用说明写在 `SKILL.md`。
 - MCP 工具放在 `mcp/<name>/`，并维护自己的构建、认证和客户端配置说明。
 - 不提交缓存、IDE 配置、测试缓存、Gradle 构建目录或普通编译中间产物。
 - Skill 必需的已签名运行时资产可以保留，并在对应 README 中明确用途和哈希。

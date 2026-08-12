@@ -1,0 +1,4 @@
+interface:
+  display_name: "ArkTS Runtime Fix"
+  short_description: "Diagnose HarmonyOS crashes from logs and stack traces"
+  default_prompt: "Use $arkts-runtime-fix to collect or parse the crash evidence and validate the fix with the configured DevEco Harmony MCP."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "DevEco Create Project"
+  short_description: "Create a validated HarmonyOS ArkTS project"
+  default_prompt: "Use $deveco-create-project to create a HarmonyOS ArkTS project and validate it with the configured DevEco Harmony MCP."
