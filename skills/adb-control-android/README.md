@@ -169,13 +169,7 @@ Skill 已包含 Companion 运行时资产：
 assets/adb-control-companion.apk
 ```
 
-SHA-256：
-
-```text
-2e4a465ab0b8a0877d928b47376673c39cdbfcab36c3950344de8d6d2e31fbd8
-```
-
-当前资产为 `0.2.2`（versionCode `4`）、protocol `1`、minSdk `26`、targetSdk `36` 的非 debuggable release APK；签名证书 SHA-256 为 `a07d5c8e7c5ebf59cc6c7f55e9de6148e261f026acd3e6d9b0f631e182b8a913`。源码和构建说明位于 [`../../android/adb-control-companion`](../../android/adb-control-companion)。
+当前资产为 `0.3.0`（versionCode `5`）、protocol `2`、minSdk `26`、targetSdk `36` 的非 debuggable release APK。源码和构建说明位于 [`../../android/adb-control-companion`](../../android/adb-control-companion)。
 
 `0.1.0` 资产使用 Android Debug 证书，不能直接覆盖安装当前 release signer。设备仍安装旧版时，`install-companion` 会以 `COMPANION_INSTALL_FAILED` 明确报告签名迁移；只有用户明确同意清除旧 Companion 数据和 Accessibility 配置后，才执行一次卸载并重新安装。
 
@@ -227,6 +221,17 @@ python3 "$TOOL" --serial SERIAL tap-element \
   --index INDEX
 ```
 
+也可以在同一 observation 上使用精确 Selector 代替 index：
+
+```bash
+python3 "$TOOL" --serial SERIAL tap-element \
+  --observation OBSERVATION_JSON \
+  --node-resource-id PACKAGE:id/submit \
+  --node-text Submit
+```
+
+Selector 支持 `--node-resource-id`、`--node-text`、`--node-desc`、`--node-class-name` 和 `--node-package-name`。字段采用精确匹配，并且必须唯一命中；不会默认选择第一个重复节点。
+
 长按节点：
 
 ```bash
@@ -260,6 +265,11 @@ python3 "$TOOL" --serial SERIAL wait-text \
 
 python3 "$TOOL" --serial SERIAL wait-package \
   --package PACKAGE \
+  --timeout-ms 10000
+
+python3 "$TOOL" --serial SERIAL wait-node \
+  --node-resource-id PACKAGE:id/submit \
+  --until enabled \
   --timeout-ms 10000
 
 python3 "$TOOL" --serial SERIAL press-key --key BACK

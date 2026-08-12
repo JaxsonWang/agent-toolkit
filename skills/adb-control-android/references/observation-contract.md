@@ -30,9 +30,9 @@ index/path/identity
 
 The APK stores at most six snapshots with a 45-second TTL. It invalidates every snapshot after Accessibility service restart.
 
-Before a node action, Companion verifies:
+Before a node action, Host first requires the exact Companion protocol. Companion then verifies:
 
-1. host protocol token is authenticated;
+1. host token is authenticated;
 2. request `service_session_id` equals the current service session;
 3. snapshot exists and has not expired;
 4. request generation equals snapshot generation;
@@ -59,6 +59,8 @@ ACTION_UNAVAILABLE
 ```
 
 After any of these, observe again or repair pairing/service state. Do not reuse the index.
+
+Host selectors are exact conjunctions of declared `resource_id`, `text`, `desc`, `class_name`, and `package_name` fields. They resolve to one index inside the persisted observation before the owning backend executes it. Zero matches return `NODE_NOT_FOUND`; multiple matches return `AMBIGUOUS_NODE` without choosing a candidate.
 
 ## Cross-backend invariant
 

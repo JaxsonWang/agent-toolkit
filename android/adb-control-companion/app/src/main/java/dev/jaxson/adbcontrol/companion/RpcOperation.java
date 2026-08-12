@@ -24,6 +24,7 @@ enum RpcOperation {
     GET_CLIPBOARD("get_clipboard"),
     PRESS_KEY("press_key"),
     WAIT_TEXT("wait_text"),
+    WAIT_NODE("wait_node"),
     WAIT_PACKAGE("wait_package");
 
     private static final Map<String, RpcOperation> BY_WIRE_NAME = new HashMap<>();

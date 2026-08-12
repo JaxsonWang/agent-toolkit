@@ -22,7 +22,7 @@ final class CompanionServer {
     private static final String TAG = "AdbControlCompanion";
     private static final String CLIENT_FAILURE_LOG_MESSAGE =
             "Companion RPC client failed before a complete response.";
-    static final int PROTOCOL_VERSION = 1;
+    static final int PROTOCOL_VERSION = 2;
     static final String SOCKET_NAME = "adb-control-companion-v1";
     private static final int MAX_RECENT_REQUEST_IDS = 256;
     private static final int MAX_REQUEST_BYTES = 2 * 1024 * 1024;

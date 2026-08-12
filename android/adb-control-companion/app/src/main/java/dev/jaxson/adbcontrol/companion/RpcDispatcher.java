@@ -113,6 +113,11 @@ final class RpcDispatcher {
                         params.optInt("timeout_ms", 10_000),
                         params.optString("match", "contains"),
                         params.optBoolean("include_desc", true));
+            case WAIT_NODE:
+                return service.waitNode(
+                        params.optJSONObject("selector"),
+                        params.optString("until", "present"),
+                        params.optInt("timeout_ms", 10_000));
             case WAIT_PACKAGE:
                 return service.waitPackage(
                         params.optString("package", ""),

@@ -98,6 +98,7 @@ class UiNode:
     editable: bool
     password: bool
     enabled: bool
+    checkable: bool
     selected: bool
     checked: bool
     text_available: bool = True
@@ -169,6 +170,7 @@ class UiNode:
             "editable": self.editable,
             "password": self.password,
             "enabled": self.enabled,
+            "checkable": self.checkable,
             "selected": self.selected,
             "checked": self.checked,
             "text_available": self.text_available,
@@ -200,6 +202,7 @@ class UiNode:
             editable=bool(value.get("editable", False)),
             password=bool(value.get("password", False)),
             enabled=bool(value.get("enabled", True)),
+            checkable=bool(value.get("checkable", False)),
             selected=bool(value.get("selected", False)),
             checked=bool(value.get("checked", False)),
             text_available=bool(value.get("text_available", True)),
@@ -208,6 +211,132 @@ class UiNode:
             long_action_bounds=_optional_rect(value.get("long_action_bounds")),
             scroll_bounds=_optional_rect(value.get("scroll_bounds")),
         )
+
+
+@dataclass(frozen=True, slots=True)
+class NodeSelector:
+    resource_id: str | None = None
+    text: str | None = None
+    desc: str | None = None
+    class_name: str | None = None
+    package_name: str | None = None
+
+    def __post_init__(self) -> None:
+        values = (
+            self.resource_id,
+            self.text,
+            self.desc,
+            self.class_name,
+            self.package_name,
+        )
+        if not any(value is not None for value in values):
+            raise ControlError(
+                "INVALID_SELECTOR",
+                "Provide at least one node selector field.",
+                exit_code=2,
+            )
+        if any(value is not None and not value for value in values):
+            raise ControlError(
+                "INVALID_SELECTOR",
+                "Node selector values must not be empty.",
+                exit_code=2,
+            )
+
+    def matches(self, node: UiNode) -> bool:
+        return all(
+            expected is None or actual == expected
+            for expected, actual in (
+                (self.resource_id, node.resource_id),
+                (self.text, node.text),
+                (self.desc, node.desc),
+                (self.class_name, node.class_name),
+                (self.package_name, node.package_name),
+            )
+        )
+
+    def to_dict(self) -> dict[str, str]:
+        return {
+            key: value
+            for key, value in (
+                ("resource_id", self.resource_id),
+                ("text", self.text),
+                ("desc", self.desc),
+                ("class_name", self.class_name),
+                ("package_name", self.package_name),
+            )
+            if value is not None
+        }
+
+
+NODE_WAIT_CONDITIONS = {
+    "present",
+    "absent",
+    "enabled",
+    "disabled",
+    "checked",
+    "unchecked",
+    "selected",
+    "unselected",
+    "focused",
+    "unfocused",
+}
+
+
+def select_unique_node(nodes: Iterable[UiNode], selector: NodeSelector) -> UiNode:
+    matches = [node for node in nodes if selector.matches(node)]
+    if not matches:
+        raise ControlError(
+            "NODE_NOT_FOUND",
+            "No observed node matches the selector.",
+            {"selector": selector.to_dict()},
+            exit_code=4,
+        )
+    if len(matches) > 1:
+        raise ControlError(
+            "AMBIGUOUS_NODE",
+            "The selector matches multiple observed nodes.",
+            {
+                "selector": selector.to_dict(),
+                "match_count": len(matches),
+                "candidates": [node.to_dict() for node in matches[:10]],
+            },
+            exit_code=4,
+        )
+    return matches[0]
+
+
+def node_condition_met(node: UiNode | None, condition: str) -> bool:
+    if condition not in NODE_WAIT_CONDITIONS:
+        raise ControlError(
+            "INVALID_NODE_CONDITION",
+            "Unsupported node wait condition.",
+            {"condition": condition, "supported": sorted(NODE_WAIT_CONDITIONS)},
+            exit_code=2,
+        )
+    if condition == "absent":
+        return node is None
+    if node is None:
+        return False
+    if condition == "present":
+        return True
+    if condition in {"checked", "unchecked"} and not node.checkable:
+        raise ControlError(
+            "NODE_STATE_UNAVAILABLE",
+            "The matched node is not checkable.",
+            {"condition": condition, "node": node.to_dict()},
+            exit_code=4,
+        )
+    states = {
+        "enabled": node.enabled,
+        "disabled": not node.enabled,
+        "checked": node.checked,
+        "unchecked": not node.checked,
+        "selected": node.selected,
+        "unselected": not node.selected,
+        "focused": node.focused,
+        "unfocused": not node.focused,
+    }
+    return states[condition]
 
 
 @dataclass(frozen=True, slots=True)
@@ -675,6 +804,7 @@ def parse_ui_xml(xml_text: str, max_nodes: int) -> tuple[list[UiNode], bool]:
                     editable=editable,
                     password=_bool_attr(element, "password"),
                     enabled=enabled,
+                    checkable=_bool_attr(element, "checkable"),
                     selected=_bool_attr(element, "selected"),
                     checked=_bool_attr(element, "checked"),
                     action_bounds=click_target,
@@ -715,6 +845,7 @@ def window_dump_nodes(window_dump: WindowViewDump) -> tuple[list[UiNode], bool]:
             editable=node.editable,
             password=False,
             enabled=node.enabled,
+            checkable=node.checkable,
             selected=node.selected,
             checked=node.checked,
             text_available=False,
@@ -761,6 +892,7 @@ def serialize_window_nodes(nodes: Iterable[UiNode], entry_name: str) -> str:
                 "focused": str(node.focused).lower(),
                 "editable": str(node.editable).lower(),
                 "enabled": str(node.enabled).lower(),
+                "checkable": str(node.checkable).lower(),
                 "selected": str(node.selected).lower(),
                 "checked": str(node.checked).lower(),
             },

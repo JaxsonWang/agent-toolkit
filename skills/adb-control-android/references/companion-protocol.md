@@ -8,6 +8,8 @@ The APK listens only on the Android local abstract socket:
 adb-control-companion-v1
 ```
 
+The socket name is a stable transport endpoint. The request envelope carries the independently versioned RPC contract.
+
 Host creates a temporary ADB forward:
 
 ```bash
@@ -33,7 +35,7 @@ The APK UI can reset the paired host. Run `pair-companion` afterward.
 
 ```json
 {
-  "protocol_version": 1,
+  "protocol_version": 2,
   "request_id": "REQUEST_ID",
   "host_token": "TOKEN",
   "operation": "observe",
@@ -49,12 +51,12 @@ The APK UI can reset the paired host. Run `pair-companion` afterward.
 ```json
 {
   "ok": true,
-  "protocol_version": 1,
+  "protocol_version": 2,
   "request_id": "REQUEST_ID",
   "result": {
     "ok": true,
-    "protocol_version": 1,
-    "companion_version": "0.2.2",
+    "protocol_version": 2,
+    "companion_version": "0.3.0",
     "service_session_id": "SESSION_ID",
     "capabilities": {
       "accessibility": true,
@@ -69,6 +71,8 @@ The APK UI can reset the paired host. Run `pair-companion` afterward.
 ```
 
 `root` remains false in normal capability discovery because no automatic `su` probe occurs.
+
+Protocol versions are exact action contracts. A Host using protocol `2` receives `PROTOCOL_MISMATCH` from a protocol `1` APK before authentication or action dispatch. Because the endpoint returned a response, Host does not repeat the operation through ADB.
 
 ## Failure result
 

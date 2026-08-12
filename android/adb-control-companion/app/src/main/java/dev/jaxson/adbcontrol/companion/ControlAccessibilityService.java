@@ -436,6 +436,82 @@ public final class ControlAccessibilityService extends AccessibilityService {
         }
     }
 
+    JSONObject waitNode(JSONObject selectorJson, String requestedCondition, int timeoutMillis) {
+        NodeSelector selector = NodeSelector.from(selectorJson);
+        if (selector == null) {
+            return failure("INVALID_SELECTOR", "Provide at least one non-empty selector field.");
+        }
+        String condition = requestedCondition.toLowerCase(Locale.ROOT);
+        if (!NodeSelector.validCondition(condition)) {
+            return failure("INVALID_NODE_CONDITION", "Unsupported node wait condition.");
+        }
+
+        long deadline = System.currentTimeMillis() + timeoutMillis;
+        int attempts = 0;
+        JSONObject matched = null;
+        while (true) {
+            attempts++;
+            Snapshot snapshot = callMain(() -> captureSnapshot(500, false));
+            if (snapshot == null) {
+                long remaining = deadline - System.currentTimeMillis();
+                if (remaining <= 0) {
+                    return failure("TIMEOUT", "Timed out without an active application window.")
+                            .put("selector", selector.toJson())
+                            .put("condition", condition)
+                            .put("attempts", attempts);
+                }
+                awaitEvent(Math.min(remaining, 500));
+                continue;
+            }
+            List<JSONObject> matches = new ArrayList<>();
+            for (NodeRecord record : snapshot.nodes.values()) {
+                if (selector.matches(record.json)) {
+                    matches.add(record.json);
+                }
+            }
+            if (matches.size() > 1) {
+                JSONArray candidates = new JSONArray();
+                for (int index = 0; index < Math.min(10, matches.size()); index++) {
+                    candidates.put(matches.get(index));
+                }
+                return failure("AMBIGUOUS_NODE", "The selector matches multiple live nodes.")
+                        .put("selector", selector.toJson())
+                        .put("match_count", matches.size())
+                        .put("candidates", candidates);
+            }
+            matched = matches.isEmpty() ? null : matches.get(0);
+            Boolean conditionMet = NodeSelector.conditionMet(matched, condition);
+            if (conditionMet == null) {
+                return failure("NODE_STATE_UNAVAILABLE", "The matched node is not checkable.")
+                        .put("condition", condition)
+                        .put("matched_node", matched);
+            }
+            boolean evidenceComplete =
+                    NodeSelector.hasCompleteEvidence(matched, condition, snapshot.truncated);
+            if (conditionMet && evidenceComplete) {
+                return success("ACCESSIBILITY_EVENT_WAIT", true)
+                        .put("selector", selector.toJson())
+                        .put("condition", condition)
+                        .put("attempts", attempts)
+                        .put("matched_node", matched == null ? JSONObject.NULL : matched);
+            }
+            long remaining = deadline - System.currentTimeMillis();
+            if (remaining <= 0) {
+                String message =
+                        evidenceComplete
+                                ? "Timed out waiting for the selected node condition."
+                                : "Timed out because the UI tree remained truncated; node absence was not proven.";
+                return failure("TIMEOUT", message)
+                        .put("selector", selector.toJson())
+                        .put("condition", condition)
+                        .put("attempts", attempts)
+                        .put("matched_node", matched == null ? JSONObject.NULL : matched)
+                        .put("ui_tree_truncated", snapshot.truncated);
+            }
+            awaitEvent(Math.min(remaining, 500));
+        }
+    }
+
     private JSONObject nodeAction(NodeRequest request, int action, String method) {
         JSONObject result =
                 callMain(
@@ -1420,6 +1496,7 @@ public final class ControlAccessibilityService extends AccessibilityService {
                             .put("editable", node.isEditable())
                             .put("password", password)
                             .put("enabled", node.isEnabled())
+                            .put("checkable", node.isCheckable())
                             .put("selected", node.isSelected())
                             .put("checked", node.isCheckable() && node.isChecked())
                             .put("text_available", !password)

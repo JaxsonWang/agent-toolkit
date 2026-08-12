@@ -1,6 +1,6 @@
 # ADB Control Companion
 
-`skills/adb-control-android/assets/adb-control-companion.apk` 的可审计源码工程。RPC protocol 固定为 `1`，仅监听 Android `localabstract` socket；Host token 只能通过 shell/root UID 调用的 pairing Provider 写入。
+`skills/adb-control-android/assets/adb-control-companion.apk` 的可审计源码工程。当前 RPC protocol 为 `2`，仅监听 Android `localabstract` socket；Host token 只能通过 shell/root UID 调用的 pairing Provider 写入。行为契约不兼容时必须升级 protocol，旧 Host/APK 组合会在动作分发前显式失败。
 
 ## Build
 
@@ -22,14 +22,13 @@ export ANDROID_HOME=/absolute/path/to/Android/sdk
 
 ## Publish to the Skill
 
-先校验刚构建的 release，再替换 Skill 资产、同步 Skill README 中的 APK SHA-256 并重新打包：
+先校验刚构建的 release，再替换 Skill 资产并重新打包：
 
 ```bash
 APK=app/build/outputs/apk/release/app-release.apk
-"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
 "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK"
 "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml
-shasum -a 256 "$APK"
 
 cp "$APK" ../../skills/adb-control-android/assets/adb-control-companion.apk
 python3 ../../skills/adb-control-android/scripts/package_skill.py

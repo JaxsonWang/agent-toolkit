@@ -21,6 +21,7 @@ from .controller import (
     MAX_REPLACE_TEXT_CHARS,
 )
 from .errors import ControlError
+from .observation import NODE_WAIT_CONDITIONS, NodeSelector
 
 
 DEFAULT_ARTIFACT_ROOT = Path.home() / ".adb-control" / "observations"
@@ -72,7 +73,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional typed Root operation policy (default: disabled).",
     )
     parser.add_argument("--compact", action="store_true", help="Emit compact JSON.")
-    parser.add_argument("--version", action="version", version="adb-control-android 0.2.2")
+    parser.add_argument("--version", action="version", version="adb-control-android 0.3.0")
 
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("devices", help="List adb devices without selecting one.")
@@ -210,6 +211,18 @@ def build_parser() -> argparse.ArgumentParser:
     wait_package.add_argument("--package", required=True)
     wait_package.add_argument("--timeout-ms", type=int, default=10_000)
 
+    wait_node = commands.add_parser(
+        "wait-node",
+        help="Wait for one uniquely selected node to reach a state.",
+    )
+    _add_selector_arguments(wait_node)
+    wait_node.add_argument(
+        "--until",
+        choices=tuple(sorted(NODE_WAIT_CONDITIONS)),
+        default="present",
+    )
+    wait_node.add_argument("--timeout-ms", type=int, default=10_000)
+
     root_status = commands.add_parser(
         "root-status",
         help="Report Root policy; only --probe starts an explicit su authorization probe.",
@@ -323,7 +336,7 @@ def dispatch(controller: AndroidController, args: argparse.Namespace) -> dict[st
             observation_path=args.observation,
         )
     if command == "tap-element":
-        return controller.tap_element(args.observation, args.index)
+        return controller.tap_element(args.observation, args.index, _selector_from_args(args))
     if command == "long-press":
         return controller.long_press(
             x=args.x,
@@ -333,7 +346,11 @@ def dispatch(controller: AndroidController, args: argparse.Namespace) -> dict[st
             observation_path=args.observation,
         )
     if command == "long-press-element":
-        return controller.long_press_element(args.observation, args.index)
+        return controller.long_press_element(
+            args.observation,
+            args.index,
+            _selector_from_args(args),
+        )
     if command == "swipe":
         return controller.swipe(
             x1=args.x1,
@@ -351,9 +368,15 @@ def dispatch(controller: AndroidController, args: argparse.Namespace) -> dict[st
             args.settle_ms,
             args.observation,
             args.index,
+            _selector_from_args(args),
         )
     if command == "input-text":
-        return controller.input_text(args.text, args.observation, args.index)
+        return controller.input_text(
+            args.text,
+            args.observation,
+            args.index,
+            _selector_from_args(args),
+        )
     if command == "replace-text":
         return controller.replace_text(
             args.text,
@@ -361,6 +384,7 @@ def dispatch(controller: AndroidController, args: argparse.Namespace) -> dict[st
             settle_ms=args.settle_ms,
             observation_path=args.observation,
             index=args.index,
+            selector=_selector_from_args(args),
         )
     if command == "clear-text":
         return controller.clear_text(
@@ -368,6 +392,7 @@ def dispatch(controller: AndroidController, args: argparse.Namespace) -> dict[st
             settle_ms=args.settle_ms,
             observation_path=args.observation,
             index=args.index,
+            selector=_selector_from_args(args),
         )
     if command == "paste-text":
         return controller.paste_text(args.text)
@@ -392,6 +417,15 @@ def dispatch(controller: AndroidController, args: argparse.Namespace) -> dict[st
         )
     if command == "wait-package":
         return controller.wait_package(args.package, args.timeout_ms)
+    if command == "wait-node":
+        selector = _selector_from_args(args)
+        if selector is None:
+            raise ControlError(
+                "INVALID_SELECTOR",
+                "wait-node requires at least one selector field.",
+                exit_code=2,
+            )
+        return controller.wait_node(selector, args.until, args.timeout_ms)
     if command == "root-status":
         return controller.root_status(probe=args.probe)
     if command == "root-diagnostics":
@@ -427,7 +461,22 @@ def capabilities() -> dict[str, Any]:
             "node_actions": {
                 "status": "supported",
                 "backends": ["companion_native_action", "adb_live_match_coordinate"],
-                "note": "The observation backend exclusively owns its node reference.",
+                "selectors": [
+                    "resource_id",
+                    "text",
+                    "desc",
+                    "class_name",
+                    "package_name",
+                ],
+                "note": (
+                    "The observation backend exclusively owns its node reference. Exact "
+                    "selectors must resolve to one node."
+                ),
+            },
+            "node_wait": {
+                "status": "supported",
+                "backends": ["companion_accessibility_event", "adb_hierarchy_polling"],
+                "conditions": sorted(NODE_WAIT_CONDITIONS),
             },
             "scroll": {
                 "status": "supported",
@@ -498,12 +547,33 @@ def _add_coordinate_contract(parser: argparse.ArgumentParser) -> None:
 
 def _add_observed_node_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--observation", type=Path, required=True)
-    parser.add_argument("--index", type=int, required=True)
+    parser.add_argument("--index", type=int)
+    _add_selector_arguments(parser)
 
 
 def _add_optional_observed_node_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--observation", type=Path)
     parser.add_argument("--index", type=int)
+    _add_selector_arguments(parser)
+
+
+def _add_selector_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--node-resource-id")
+    parser.add_argument("--node-text")
+    parser.add_argument("--node-desc")
+    parser.add_argument("--node-class-name")
+    parser.add_argument("--node-package-name")
+
+
+def _selector_from_args(args: argparse.Namespace) -> NodeSelector | None:
+    values = {
+        "resource_id": getattr(args, "node_resource_id", None),
+        "text": getattr(args, "node_text", None),
+        "desc": getattr(args, "node_desc", None),
+        "class_name": getattr(args, "node_class_name", None),
+        "package_name": getattr(args, "node_package_name", None),
+    }
+    return NodeSelector(**values) if any(value is not None for value in values.values()) else None
 
 
 def _print_json(value: dict[str, Any], *, compact: bool) -> None:

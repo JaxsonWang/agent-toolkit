@@ -13,6 +13,11 @@ import org.json.JSONObject;
 
 public final class CompanionServerTest {
     @Test
+    public void strengthenedActionContractUsesProtocolTwo() {
+        assertEquals(2, CompanionServer.PROTOCOL_VERSION);
+    }
+
+    @Test
     public void newlineDelimitedRequestIsReadWithoutTheDelimiter() throws Exception {
         assertArrayEquals(
                 "request".getBytes(StandardCharsets.UTF_8),

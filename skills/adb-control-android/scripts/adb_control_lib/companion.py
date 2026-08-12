@@ -19,7 +19,7 @@ from .errors import ControlError
 from .observation import Observation, UiNode, read_png_dimensions
 
 
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
 COMPANION_PACKAGE = "dev.jaxson.adbcontrol.companion"
 COMPANION_COMPONENT = f"{COMPANION_PACKAGE}/.MainActivity"
 ACCESSIBILITY_COMPONENT = (
@@ -41,16 +41,20 @@ class CompanionStatus:
     installed: bool
     accessibility_enabled: bool
     reachable: bool
+    compatible: bool | None = None
     hello: dict[str, Any] | None = None
     unavailable_reason: str | None = None
+    protocol_error: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "installed": self.installed,
             "accessibility_enabled": self.accessibility_enabled,
             "reachable": self.reachable,
+            "compatible": self.compatible,
             "hello": self.hello,
             "unavailable_reason": self.unavailable_reason,
+            "protocol_error": self.protocol_error,
         }
 
 
@@ -126,7 +130,17 @@ class CompanionClient:
             hello = self.call("hello", {})
         except CompanionUnavailable as failure:
             return CompanionStatus(installed, enabled, False, unavailable_reason=str(failure))
-        return CompanionStatus(installed, enabled, True, hello=hello)
+        except ControlError as failure:
+            if failure.code != "COMPANION_PROTOCOL_MISMATCH":
+                raise
+            return CompanionStatus(
+                installed,
+                enabled,
+                True,
+                compatible=False,
+                protocol_error=failure.to_dict(),
+            )
+        return CompanionStatus(installed, enabled, True, compatible=True, hello=hello)
 
     def call(
         self,

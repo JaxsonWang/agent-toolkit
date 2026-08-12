@@ -18,10 +18,14 @@ from .companion import (
 )
 from .errors import ControlError
 from .observation import (
+    NODE_WAIT_CONDITIONS,
+    NodeSelector,
     Observation,
     ObservationCapture,
     Rect,
     UiNode,
+    node_condition_met,
+    select_unique_node,
     unique_nodes_by_anchor,
 )
 
@@ -263,16 +267,24 @@ class AndroidController:
             point={"x": center[0], "y": center[1]},
         )
 
-    def tap_element(self, observation_path: Path, index: int) -> dict[str, Any]:
-        observation = Observation.load(observation_path)
-        self._validate_observation_policy(observation)
+    def tap_element(
+        self,
+        observation_path: Path,
+        index: int | None,
+        selector: NodeSelector | None = None,
+    ) -> dict[str, Any]:
+        observation, target_index = self._load_observed_target(
+            observation_path,
+            index,
+            selector,
+        )
         if observation.backend == COMPANION_BACKEND:
             return self._required_companion_node_action(
                 "tap_element",
                 observation,
-                index,
+                target_index,
             )
-        live, node = self._validated_live_node(observation, index)
+        live, node = self._validated_live_node(observation, target_index)
         target = node.action_bounds or node.bounds
         self.adb.shell(
             self.serial,
@@ -282,7 +294,7 @@ class AndroidController:
             "tap_element",
             observation_id=observation.observation_id,
             live_observation_id=live.observation_id,
-            index=index,
+            index=target_index,
             matched_node=node.to_dict(),
             point={"x": target.center_x, "y": target.center_y},
             note="ADB delivered a coordinate tap; verify the resulting UI state.",
@@ -331,17 +343,21 @@ class AndroidController:
     def long_press_element(
         self,
         observation_path: Path,
-        index: int,
+        index: int | None,
+        selector: NodeSelector | None = None,
     ) -> dict[str, Any]:
-        observation = Observation.load(observation_path)
-        self._validate_observation_policy(observation)
+        observation, target_index = self._load_observed_target(
+            observation_path,
+            index,
+            selector,
+        )
         if observation.backend == COMPANION_BACKEND:
             return self._required_companion_node_action(
                 "long_press_element",
                 observation,
-                index,
+                target_index,
             )
-        live, node = self._validated_live_node(observation, index)
+        live, node = self._validated_live_node(observation, target_index)
         target = node.long_action_bounds or node.action_bounds or node.bounds
         self.adb.shell(
             self.serial,
@@ -359,7 +375,7 @@ class AndroidController:
             "long_press_element",
             observation_id=observation.observation_id,
             live_observation_id=live.observation_id,
-            index=index,
+            index=target_index,
             matched_node=node.to_dict(),
             point={"x": target.center_x, "y": target.center_y},
             duration_ms=DEFAULT_LONG_PRESS_DURATION_MS,
@@ -434,21 +450,22 @@ class AndroidController:
         settle_ms: int,
         observation_path: Path | None = None,
         index: int | None = None,
+        selector: NodeSelector | None = None,
     ) -> dict[str, Any]:
         normalized = _direction(direction)
         duration = _bounded(duration_ms, 100, 3_000, "duration_ms")
         settle = _bounded(settle_ms, 100, 5_000, "settle_ms")
-        has_target = _validate_optional_observed_node(observation_path, index)
-        requested_observation: Observation | None = None
-        if has_target:
-            assert observation_path is not None and index is not None
-            requested_observation = Observation.load(observation_path)
-            self._validate_observation_policy(requested_observation)
+        requested_observation, target_index = self._load_optional_observed_target(
+            observation_path,
+            index,
+            selector,
+        )
+        if requested_observation is not None:
             if requested_observation.backend == COMPANION_BACKEND:
                 return self._required_companion_node_action(
                     "scroll",
                     requested_observation,
-                    index,
+                    target_index,
                     {"direction": normalized},
                 )
         else:
@@ -460,21 +477,19 @@ class AndroidController:
             if companion is not None:
                 return companion
         target_details: dict[str, Any] | None = None
-        if has_target:
-            assert observation_path is not None and index is not None
-            assert requested_observation is not None
-            before, node = self._validated_live_node(requested_observation, index)
+        if requested_observation is not None:
+            before, node = self._validated_live_node(requested_observation, target_index)
             bounds = node.scroll_bounds or (node.bounds if node.scrollable else None)
             if bounds is None:
                 raise ControlError(
                     "SCROLL_TARGET_UNAVAILABLE",
                     "The selected node has no scrollable self or ancestor bounds.",
-                    {"index": index, "node": node.to_dict()},
+                    {"index": target_index, "node": node.to_dict()},
                     exit_code=4,
                 )
             target_details = {
                 "observation_id": requested_observation.observation_id,
-                "index": index,
+                "index": target_index,
                 "matched_node": node.to_dict(),
             }
         else:
@@ -539,19 +554,20 @@ class AndroidController:
         text: str,
         observation_path: Path | None = None,
         index: int | None = None,
+        selector: NodeSelector | None = None,
     ) -> dict[str, Any]:
         _validate_text_length(text, MAX_INPUT_TEXT_CHARS, "input-text", allow_empty=False)
-        has_target = _validate_optional_observed_node(observation_path, index)
-        observation: Observation | None = None
-        if has_target:
-            assert observation_path is not None and index is not None
-            observation = Observation.load(observation_path)
-            self._validate_observation_policy(observation)
+        observation, target_index = self._load_optional_observed_target(
+            observation_path,
+            index,
+            selector,
+        )
+        if observation is not None:
             if observation.backend == COMPANION_BACKEND:
                 return self._required_companion_node_action(
                     "input_text",
                     observation,
-                    index,
+                    target_index,
                     {"text": text},
                 )
         else:
@@ -562,7 +578,7 @@ class AndroidController:
             )
             if companion is not None:
                 return companion
-        return self._input_text_adb(text, observation, index)
+        return self._input_text_adb(text, observation, target_index)
 
     def clear_text(
         self,
@@ -571,19 +587,20 @@ class AndroidController:
         settle_ms: int = 350,
         observation_path: Path | None = None,
         index: int | None = None,
+        selector: NodeSelector | None = None,
     ) -> dict[str, Any]:
         _validate_clear_parameters(delete_count, settle_ms)
-        has_target = _validate_optional_observed_node(observation_path, index)
-        observation: Observation | None = None
-        if has_target:
-            assert observation_path is not None and index is not None
-            observation = Observation.load(observation_path)
-            self._validate_observation_policy(observation)
+        observation, target_index = self._load_optional_observed_target(
+            observation_path,
+            index,
+            selector,
+        )
+        if observation is not None:
             if observation.backend == COMPANION_BACKEND:
                 return self._required_companion_node_action(
                     "clear_text",
                     observation,
-                    index,
+                    target_index,
                 )
         else:
             companion = self._try_companion_action("clear_text", {}, tool="clear_text")
@@ -593,7 +610,7 @@ class AndroidController:
             delete_count=delete_count,
             settle_ms=settle_ms,
             observation=observation,
-            index=index,
+            index=target_index,
         )
         return result
 
@@ -605,20 +622,21 @@ class AndroidController:
         settle_ms: int,
         observation_path: Path | None = None,
         index: int | None = None,
+        selector: NodeSelector | None = None,
     ) -> dict[str, Any]:
         _validate_text_length(text, MAX_REPLACE_TEXT_CHARS, "replace-text", allow_empty=True)
         _validate_clear_parameters(delete_count, settle_ms)
-        has_target = _validate_optional_observed_node(observation_path, index)
-        observation: Observation | None = None
-        if has_target:
-            assert observation_path is not None and index is not None
-            observation = Observation.load(observation_path)
-            self._validate_observation_policy(observation)
+        observation, target_index = self._load_optional_observed_target(
+            observation_path,
+            index,
+            selector,
+        )
+        if observation is not None:
             if observation.backend == COMPANION_BACKEND:
                 return self._required_companion_node_action(
                     "replace_text",
                     observation,
-                    index,
+                    target_index,
                     {"text": text},
                 )
         else:
@@ -636,7 +654,7 @@ class AndroidController:
             delete_count=delete_count,
             settle_ms=settle_ms,
             observation=observation,
-            index=index,
+            index=target_index,
         )
         if not cleared.get("ok"):
             return {
@@ -940,6 +958,98 @@ class AndroidController:
                     "message": f"Timed out waiting for package: {target}",
                     "last_foreground": last.to_dict(),
                     "attempts": attempts,
+                }
+            time.sleep(0.35)
+
+    def wait_node(
+        self,
+        selector: NodeSelector,
+        condition: str,
+        timeout_ms: int,
+    ) -> dict[str, Any]:
+        normalized = condition.strip().lower()
+        if normalized not in NODE_WAIT_CONDITIONS:
+            raise ControlError(
+                "INVALID_NODE_CONDITION",
+                "Unsupported node wait condition.",
+                {"condition": condition, "supported": sorted(NODE_WAIT_CONDITIONS)},
+                exit_code=2,
+            )
+        timeout = _bounded(timeout_ms, 500, 60_000, "timeout_ms")
+        companion = self._try_companion_action(
+            "wait_node",
+            {
+                "selector": selector.to_dict(),
+                "until": normalized,
+                "timeout_ms": timeout,
+            },
+            tool="wait_node",
+            timeout_seconds=timeout / 1_000 + 3,
+        )
+        if companion is not None:
+            return companion
+
+        deadline = time.monotonic() + timeout / 1_000
+        attempts = 0
+        matched: UiNode | None = None
+        while True:
+            attempts += 1
+            observation = self.capture.capture(
+                self.serial,
+                include_screenshot=False,
+                max_nodes=500,
+                persist=False,
+            )
+            _validate_selector_capabilities(observation, selector)
+            matches = [node for node in observation.nodes if selector.matches(node)]
+            if len(matches) > 1:
+                raise ControlError(
+                    "AMBIGUOUS_NODE",
+                    "The selector matches multiple live nodes.",
+                    {
+                        "selector": selector.to_dict(),
+                        "match_count": len(matches),
+                        "candidates": [node.to_dict() for node in matches[:10]],
+                    },
+                    exit_code=4,
+                )
+            matched = matches[0] if matches else None
+            condition_met = node_condition_met(matched, normalized)
+            absence_unproven = (
+                normalized == "absent" and condition_met and observation.truncated
+            )
+            if condition_met and not absence_unproven:
+                return {
+                    "ok": True,
+                    "tool": "wait_node",
+                    "serial": self.serial,
+                    "selector": selector.to_dict(),
+                    "condition": normalized,
+                    "attempts": attempts,
+                    "matched_node": matched.to_dict() if matched else None,
+                    "foreground": observation.foreground.to_dict(),
+                    "note": (
+                        "wait-node does not publish an actionable observation; run observe "
+                        "before a node action."
+                    ),
+                }
+            if time.monotonic() >= deadline:
+                return {
+                    "ok": False,
+                    "tool": "wait_node",
+                    "serial": self.serial,
+                    "code": "TIMEOUT",
+                    "message": (
+                        "Timed out because the UI tree remained truncated; node absence "
+                        "was not proven."
+                        if absence_unproven
+                        else "Timed out waiting for the selected node condition."
+                    ),
+                    "selector": selector.to_dict(),
+                    "condition": normalized,
+                    "attempts": attempts,
+                    "matched_node": matched.to_dict() if matched else None,
+                    "ui_tree_truncated": observation.truncated,
                 }
             time.sleep(0.35)
 
@@ -1499,6 +1609,50 @@ class AndroidController:
                 exit_code=4,
             )
 
+    def _load_observed_target(
+        self,
+        observation_path: Path,
+        index: int | None,
+        selector: NodeSelector | None,
+    ) -> tuple[Observation, int]:
+        observation, target_index = self._load_optional_observed_target(
+            observation_path,
+            index,
+            selector,
+        )
+        assert observation is not None and target_index is not None
+        return observation, target_index
+
+    def _load_optional_observed_target(
+        self,
+        observation_path: Path | None,
+        index: int | None,
+        selector: NodeSelector | None,
+    ) -> tuple[Observation | None, int | None]:
+        if observation_path is None:
+            if index is not None or selector is not None:
+                raise ControlError(
+                    "INCOMPLETE_NODE_TARGET",
+                    "Node index or selector requires --observation.",
+                    exit_code=2,
+                )
+            return None, None
+        if (index is None) == (selector is None):
+            raise ControlError(
+                "INVALID_NODE_TARGET",
+                "Provide exactly one of --index or a node selector with --observation.",
+                exit_code=2,
+            )
+        observation = Observation.load(observation_path)
+        self._validate_observation_policy(observation)
+        if selector is not None:
+            _validate_selector_capabilities(observation, selector)
+        target = observation.node(index) if index is not None else select_unique_node(
+            observation.nodes,
+            selector,
+        )
+        return observation, target.index
+
     def _root_action(
         self,
         operation: str,
@@ -1603,6 +1757,24 @@ def _same_text_target(before: UiNode, after: UiNode) -> bool:
         and before.desc == after.desc
         and before.bounds == after.bounds
     )
+
+
+def _validate_selector_capabilities(
+    observation: Observation,
+    selector: NodeSelector,
+) -> None:
+    unavailable: list[str] = []
+    if selector.text is not None and not observation.text_available:
+        unavailable.append("text")
+    if selector.desc is not None and not observation.desc_available:
+        unavailable.append("desc")
+    if unavailable:
+        raise ControlError(
+            "SELECTOR_FIELD_UNAVAILABLE",
+            "The observation backend does not expose requested selector fields.",
+            {"backend": observation.backend, "fields": unavailable},
+            exit_code=4,
+        )
 
 
 def validate_screen_point(x: int, y: int, display: DisplayInfo) -> tuple[int, int]:
@@ -1805,19 +1977,6 @@ def _direction(value: str) -> str:
             exit_code=2,
         )
     return normalized
-
-
-def _validate_optional_observed_node(
-    observation_path: Path | None,
-    index: int | None,
-) -> bool:
-    if (observation_path is None) != (index is None):
-        raise ControlError(
-            "INCOMPLETE_NODE_TARGET",
-            "Provide --observation and --index together, or omit both.",
-            exit_code=2,
-        )
-    return observation_path is not None
 
 
 def _bounded(value: int, minimum: int, maximum: int, name: str) -> int:

@@ -85,6 +85,27 @@ python3 scripts/adb_control.py --serial SERIAL long-press-element \
   --observation OBSERVATION_JSON --index INDEX
 ```
 
+Instead of `--index`, node actions and targeted text/scroll commands accept one exact selector composed from:
+
+```text
+--node-resource-id RESOURCE_ID
+--node-text TEXT
+--node-desc CONTENT_DESCRIPTION
+--node-class-name CLASS_NAME
+--node-package-name PACKAGE
+```
+
+Example:
+
+```bash
+python3 scripts/adb_control.py --serial SERIAL tap-element \
+  --observation OBSERVATION_JSON \
+  --node-resource-id PACKAGE:id/submit \
+  --node-text Submit
+```
+
+Provide exactly one of `--index` or a selector. Selector fields use exact matching and must resolve to one node; zero matches return `NODE_NOT_FOUND`, and multiple matches return `AMBIGUOUS_NODE` without executing an action.
+
 The observation backend owns the node reference. Cross-backend node execution returns `CROSS_BACKEND_NODE`.
 
 ## Scroll
@@ -144,11 +165,18 @@ python3 scripts/adb_control.py --serial SERIAL wait-text \
   --text TEXT --match contains --timeout-ms 10000
 python3 scripts/adb_control.py --serial SERIAL wait-package \
   --package PACKAGE --timeout-ms 10000
+
+python3 scripts/adb_control.py --serial SERIAL wait-node \
+  --node-resource-id PACKAGE:id/submit \
+  --until enabled \
+  --timeout-ms 10000
 ```
 
 `launch-app` returns `LAUNCH_FAILED` unless Android reports a successful `am start -W` or launcher event.
 
 Text match modes: `contains`, `exact`, `prefix`, `regex`.
+
+`wait-node` selectors are exact and unique. Conditions are `present`, `absent`, `enabled`, `disabled`, `checked`, `unchecked`, `selected`, `unselected`, `focused`, and `unfocused`. `checked`/`unchecked` require a checkable node. A truncated hierarchy never proves `absent`; the existing bounded wait continues and returns `TIMEOUT` with `ui_tree_truncated: true` if no complete hierarchy is observed. Companion waits on Accessibility events; ADB uses bounded hierarchy polling.
 
 ## Typed Root operations
 

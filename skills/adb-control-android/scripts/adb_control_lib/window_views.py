@@ -37,6 +37,7 @@ class WindowViewNode:
     focused: bool
     editable: bool
     enabled: bool
+    checkable: bool
     selected: bool
     checked: bool
     action_bounds: tuple[int, int, int, int] | None
@@ -312,6 +313,9 @@ def _flatten_views(
                     focused=focused,
                     editable=editable,
                     enabled=bool(properties.get("misc:enabled", True)),
+                    checkable=bool(
+                        properties.get("misc:checkable", "button:checked" in properties)
+                    ),
                     selected=bool(properties.get("misc:selected", False)),
                     checked=bool(
                         properties.get("button:checked", properties.get("misc:checked", False))

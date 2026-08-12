@@ -27,7 +27,14 @@ from adb_control_lib.controller import (  # noqa: E402
     infer_scroll_movement,
 )
 from adb_control_lib.errors import ControlError  # noqa: E402
-from adb_control_lib.observation import Observation, Rect, UiNode  # noqa: E402
+from adb_control_lib.observation import (  # noqa: E402
+    NodeSelector,
+    Observation,
+    Rect,
+    UiNode,
+    node_condition_met,
+    select_unique_node,
+)
 
 
 def make_node(anchor: str, x: int, y: int, *, text: str = "") -> UiNode:
@@ -48,6 +55,7 @@ def make_node(anchor: str, x: int, y: int, *, text: str = "") -> UiNode:
         editable=False,
         password=False,
         enabled=True,
+        checkable=False,
         selected=False,
         checked=False,
     )
@@ -137,6 +145,170 @@ class ScrollEvidenceTests(unittest.TestCase):
             "OUTCOME_UNKNOWN",
         )
 
+
+class NodeSelectorTests(unittest.TestCase):
+    def test_selector_requires_one_unique_exact_match(self) -> None:
+        first = make_node("dev.example:id/first", 10, 20, text="Submit")
+        second = replace(
+            make_node("dev.example:id/second", 30, 40, text="Submit"),
+            index=1,
+        )
+
+        matched = select_unique_node(
+            [first, second],
+            NodeSelector(resource_id="dev.example:id/second", text="Submit"),
+        )
+
+        self.assertEqual(matched.index, 1)
+
+        with self.assertRaises(ControlError) as ambiguous:
+            select_unique_node([first, second], NodeSelector(text="Submit"))
+        self.assertEqual(ambiguous.exception.code, "AMBIGUOUS_NODE")
+
+        with self.assertRaises(ControlError) as missing:
+            select_unique_node([first, second], NodeSelector(text="Missing"))
+        self.assertEqual(missing.exception.code, "NODE_NOT_FOUND")
+
+    def test_checked_condition_requires_a_checkable_node(self) -> None:
+        regular = make_node("dev.example:id/label", 10, 20)
+        checkbox = replace(regular, checkable=True, checked=True)
+
+        with self.assertRaises(ControlError) as unavailable:
+            node_condition_met(regular, "unchecked")
+
+        self.assertEqual(unavailable.exception.code, "NODE_STATE_UNAVAILABLE")
+        self.assertTrue(node_condition_met(checkbox, "checked"))
+        self.assertTrue(node_condition_met(None, "absent"))
+
+    def test_selector_drives_existing_observation_action_without_a_second_load(self) -> None:
+        first = make_node("dev.example:id/first", 10, 20)
+        second = replace(make_node("dev.example:id/second", 30, 40), index=1)
+        stored = make_observation([first, second])
+        live = make_observation([second])
+        controller = object.__new__(AndroidController)
+        controller.serial = "SERIAL"
+        controller.backend_policy = "adb"
+        controller.adb = Mock()
+        controller._validated_live_node = Mock(return_value=(live, second))
+
+        with patch(
+            "adb_control_lib.controller.Observation.load",
+            return_value=stored,
+        ) as load:
+            result = controller.tap_element(
+                Path("observation.json"),
+                None,
+                NodeSelector(resource_id="dev.example:id/second"),
+            )
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["index"], 1)
+        load.assert_called_once_with(Path("observation.json"))
+        controller._validated_live_node.assert_called_once_with(stored, 1)
+
+    def test_index_and_selector_are_mutually_exclusive_before_observation_read(self) -> None:
+        controller = object.__new__(AndroidController)
+
+        with (
+            patch("adb_control_lib.controller.Observation.load") as load,
+            self.assertRaises(ControlError) as failure,
+        ):
+            controller.tap_element(
+                Path("observation.json"),
+                0,
+                NodeSelector(resource_id="dev.example:id/submit"),
+            )
+
+        self.assertEqual(failure.exception.code, "INVALID_NODE_TARGET")
+        load.assert_not_called()
+
+    def test_wait_node_uses_existing_adb_observation_loop(self) -> None:
+        node = replace(
+            make_node("dev.example:id/submit", 10, 20),
+            enabled=True,
+        )
+        observation = make_observation([node])
+        controller = object.__new__(AndroidController)
+        controller.serial = "SERIAL"
+        controller.capture = Mock()
+        controller.capture.capture.return_value = observation
+        controller._try_companion_action = Mock(return_value=None)
+
+        result = controller.wait_node(
+            NodeSelector(resource_id="dev.example:id/submit"),
+            "enabled",
+            500,
+        )
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["attempts"], 1)
+        self.assertEqual(result["matched_node"]["resource_id"], node.resource_id)
+
+    def test_wait_node_does_not_treat_a_truncated_tree_as_absent(self) -> None:
+        truncated = replace(make_observation([]), truncated=True)
+        complete = make_observation([])
+        controller = object.__new__(AndroidController)
+        controller.serial = "SERIAL"
+        controller.capture = Mock()
+        controller.capture.capture.side_effect = [truncated, complete]
+        controller._try_companion_action = Mock(return_value=None)
+
+        with (
+            patch("adb_control_lib.controller.time.monotonic", side_effect=[0.0, 0.1]),
+            patch("adb_control_lib.controller.time.sleep", return_value=None),
+        ):
+            result = controller.wait_node(
+                NodeSelector(resource_id="dev.example:id/missing"),
+                "absent",
+                500,
+            )
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["attempts"], 2)
+
+    def test_wait_node_reports_truncation_when_absence_cannot_be_proven(self) -> None:
+        observation = replace(make_observation([]), truncated=True)
+        controller = object.__new__(AndroidController)
+        controller.serial = "SERIAL"
+        controller.capture = Mock()
+        controller.capture.capture.return_value = observation
+        controller._try_companion_action = Mock(return_value=None)
+
+        with patch(
+            "adb_control_lib.controller.time.monotonic",
+            side_effect=[0.0, 0.5],
+        ):
+            result = controller.wait_node(
+                NodeSelector(resource_id="dev.example:id/missing"),
+                "absent",
+                500,
+            )
+
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["code"], "TIMEOUT")
+        self.assertTrue(result["ui_tree_truncated"])
+
+    def test_wait_node_routes_exact_selector_to_companion(self) -> None:
+        controller = object.__new__(AndroidController)
+        controller.serial = "SERIAL"
+        controller._try_companion_action = Mock(
+            return_value={"ok": True, "tool": "wait_node"}
+        )
+        selector = NodeSelector(text="Ready")
+
+        result = controller.wait_node(selector, "present", 1_000)
+
+        self.assertTrue(result["ok"])
+        controller._try_companion_action.assert_called_once_with(
+            "wait_node",
+            {
+                "selector": {"text": "Ready"},
+                "until": "present",
+                "timeout_ms": 1_000,
+            },
+            tool="wait_node",
+            timeout_seconds=4.0,
+        )
 
 class TextWorkflowTests(unittest.TestCase):
     def test_adb_replace_delivers_without_rechecking_the_text_target(self) -> None:
@@ -595,6 +767,24 @@ class BackendRoutingTests(unittest.TestCase):
         self.assertIsNone(result)
         companion.call.assert_called_once()
 
+    def test_auto_does_not_fallback_after_protocol_mismatch_response(self) -> None:
+        companion = Mock()
+        companion.call.side_effect = ControlError(
+            "COMPANION_PROTOCOL_MISMATCH",
+            "Protocol mismatch.",
+            {"host": 2, "companion": 1},
+            exit_code=3,
+        )
+        controller = object.__new__(AndroidController)
+        controller.serial = "SERIAL"
+        controller.backend_policy = "auto"
+        controller.companion = companion
+
+        with self.assertRaises(ControlError) as failure:
+            controller._try_companion_action("tap", {"x": 1, "y": 2}, tool="tap")
+
+        self.assertEqual(failure.exception.code, "COMPANION_PROTOCOL_MISMATCH")
+
     def test_send_failure_after_transport_acceptance_has_unknown_outcome(self) -> None:
         adb = Mock()
         adb.run.return_value = SimpleNamespace(text="42001")
@@ -713,7 +903,30 @@ class BackendRoutingTests(unittest.TestCase):
         status = client.status()
 
         self.assertTrue(status.reachable)
+        self.assertTrue(status.compatible)
         self.assertEqual(status.hello["code"], "PAIRING_REQUIRED")
+
+    def test_companion_status_reports_protocol_mismatch_without_hiding_reachability(self) -> None:
+        client = CompanionClient(Mock(), "SERIAL")
+        client._package_installed = Mock(return_value=True)
+        client._accessibility_enabled = Mock(return_value=True)
+        client.call = Mock(
+            side_effect=ControlError(
+                "COMPANION_PROTOCOL_MISMATCH",
+                "Protocol mismatch.",
+                {"host": 2, "companion": 1},
+                exit_code=3,
+            )
+        )
+
+        status = client.status()
+
+        self.assertTrue(status.reachable)
+        self.assertFalse(status.compatible)
+        self.assertEqual(
+            status.protocol_error["code"],
+            "COMPANION_PROTOCOL_MISMATCH",
+        )
 
     def test_launch_app_requires_android_success_output(self) -> None:
         controller = object.__new__(AndroidController)
