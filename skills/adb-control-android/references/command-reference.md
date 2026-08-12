@@ -1,6 +1,7 @@
 # Command reference
 
-All output is JSON. Global options precede the subcommand:
+Command results and errors are JSON; `--help` and `--version` use argparse plain text.
+Global options precede the subcommand:
 
 ```bash
 python3 scripts/adb_control.py \
@@ -19,7 +20,7 @@ python3 scripts/adb_control.py \
 - `--backend auto`: Companion first; ADB only if Companion is unavailable before request transmission.
 - `--backend companion`: require Companion and active Accessibility.
 - `--backend adb`: pure ADB GUI control.
-- `--root-policy disabled|allowed|required`: applies only to typed Root commands.
+- `--root-policy disabled|allowed`: applies only to typed Root commands.
 
 ## Device and Companion
 
@@ -44,6 +45,8 @@ python3 scripts/adb_control.py --serial SERIAL observe \
   --screenshot \
   --output NEW_DIRECTORY
 ```
+
+When `--screenshot` is requested, the command succeeds only after the PNG is attached and persisted.
 
 `--output` must not already exist. Auto backend order:
 
@@ -79,7 +82,7 @@ python3 scripts/adb_control.py --serial SERIAL tap-element \
   --observation OBSERVATION_JSON --index INDEX
 
 python3 scripts/adb_control.py --serial SERIAL long-press-element \
-  --observation OBSERVATION_JSON --index INDEX --duration-ms 800
+  --observation OBSERVATION_JSON --index INDEX
 ```
 
 The observation backend owns the node reference. Cross-backend node execution returns `CROSS_BACKEND_NODE`.
@@ -96,7 +99,7 @@ python3 scripts/adb_control.py --serial SERIAL scroll \
 
 Directions are content directions: `up`, `down`, `left`, `right`.
 
-Companion verifies a scroll from a matching scroll event first, then unique node-anchor motion, and finally directional-action boundary state. Evidence includes `moved`, `at_boundary`, `verified_by`, deltas, `DIRECTION_MISMATCH`, and `ACTION_OUTCOME_UNKNOWN`. ADB uses live anchor movement and can return `OUTCOME_UNKNOWN` when stable anchors are absent.
+Companion verifies a scroll from a matching scroll event first, then unique node-anchor motion, and finally directional-action boundary state. Evidence includes `moved`, `at_boundary`, `verified_by`, deltas, `DIRECTION_MISMATCH`, and `ACTION_OUTCOME_UNKNOWN`. ADB requires at least two directionally consistent live anchors and returns `OUTCOME_UNKNOWN` when that evidence is absent.
 
 ## Text and clipboard
 
@@ -142,6 +145,8 @@ python3 scripts/adb_control.py --serial SERIAL wait-text \
 python3 scripts/adb_control.py --serial SERIAL wait-package \
   --package PACKAGE --timeout-ms 10000
 ```
+
+`launch-app` returns `LAUNCH_FAILED` unless Android reports a successful `am start -W` or launcher event.
 
 Text match modes: `contains`, `exact`, `prefix`, `regex`.
 

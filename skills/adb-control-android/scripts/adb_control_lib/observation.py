@@ -9,7 +9,7 @@ import struct
 import uuid
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -413,7 +413,7 @@ class ObservationCapture:
         screenshot_dimensions = (
             read_png_dimensions(screenshot_bytes) if screenshot_bytes is not None else (None, None)
         )
-        created_at = datetime.now(UTC).isoformat()
+        created_at = datetime.now(timezone.utc).isoformat()
         xml_sha256 = hashlib.sha256(xml_text.encode("utf-8")).hexdigest()
         observation_id = hashlib.sha256(
             "\n".join(
@@ -593,7 +593,7 @@ class ObservationCapture:
         if requested is not None:
             directory = requested.expanduser()
         else:
-            timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+            timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
             directory = self.artifact_root / f"{timestamp}-{observation_id[:8]}"
         if directory.exists():
             raise ControlError(

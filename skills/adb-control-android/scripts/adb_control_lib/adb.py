@@ -19,7 +19,6 @@ Runner = Callable[..., subprocess.CompletedProcess[bytes]]
 
 @dataclass(frozen=True, slots=True)
 class AdbResult:
-    argv: tuple[str, ...]
     returncode: int
     stdout: bytes
     stderr: bytes
@@ -124,7 +123,6 @@ class AdbClient:
             ) from failure
 
         result = AdbResult(
-            argv=argv,
             returncode=completed.returncode,
             stdout=completed.stdout or b"",
             stderr=completed.stderr or b"",

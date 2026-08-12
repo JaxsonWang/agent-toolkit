@@ -25,7 +25,11 @@ def included_files() -> list[Path]:
     return sorted(
         [
             *required,
-            *(ROOT / "scripts").glob("**/*.py"),
+            *(
+                path
+                for path in (ROOT / "scripts").glob("**/*.py")
+                if path != Path(__file__).resolve()
+            ),
             *(ROOT / "references").glob("**/*.md"),
         ],
         key=lambda path: path.relative_to(ROOT).as_posix(),

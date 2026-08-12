@@ -14,7 +14,7 @@ python3 "$SKILL_ROOT/scripts/adb_control.py" --serial SERIAL status
 ## Backend workflow
 
 1. Run `devices`, then `status`. With multiple ready devices, pass the exact `--serial SERIAL` on every device command.
-2. Leave `--backend auto` unless the user requests a backend. Auto selects Companion only after an authenticated handshake and active Accessibility service; otherwise it uses ADB.
+2. Leave `--backend auto` unless the user requests a backend. Auto sends the real operation to Companion first and uses ADB only when the endpoint is unavailable before that request is sent.
 3. If the user requests Companion setup, run `install-companion`, then `open-companion-settings`. The install command also pairs this host through an ADB-shell-UID-only provider. The user must enable Accessibility unless an explicitly authorized Root operation does it.
 4. Run `observe` before element actions. Persist `artifacts.observation`, `index`, `backend`, and `backend_context`.
 5. Use the same backend that created the observation. Never execute a Companion node through ADB or an ADB node through Companion.
@@ -41,7 +41,6 @@ Root is optional, executes inside the Companion, and defaults to disabled:
 ```text
 --root-policy disabled
 --root-policy allowed
---root-policy required
 ```
 
 `root-status` without `--probe` starts no `su` process. An explicit probe is:

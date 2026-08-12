@@ -52,10 +52,10 @@ The APK UI can reset the paired host. Run `pair-companion` afterward.
   "protocol_version": 1,
   "request_id": "REQUEST_ID",
   "result": {
+    "ok": true,
     "protocol_version": 1,
-    "companion_version": "0.1.0",
+    "companion_version": "0.2.2",
     "service_session_id": "SESSION_ID",
-    "paired": true,
     "capabilities": {
       "accessibility": true,
       "gestures": true,
@@ -69,6 +69,10 @@ The APK UI can reset the paired host. Run `pair-companion` afterward.
 ```
 
 `root` remains false in normal capability discovery because no automatic `su` probe occurs.
+
+## Failure result
+
+Failure envelopes keep `code` and `message` at the top level. Operation evidence such as scroll anchors, wait attempts, Root identity, clipboard restoration, and input limits is returned under `details` instead of being discarded.
 
 ## Security boundaries
 

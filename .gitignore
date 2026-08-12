@@ -41,6 +41,7 @@ dist/
 *.so
 *.aar
 *.jar
+!android/adb-control-companion/gradle/wrapper/gradle-wrapper.jar
 *.zip
 *.apk
 !skills/adb-control-android/assets/adb-control-companion.apk

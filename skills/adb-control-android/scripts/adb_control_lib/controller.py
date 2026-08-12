@@ -30,9 +30,10 @@ SAFE_ADB_TEXT_PATTERN = re.compile(r"^[A-Za-z0-9 .,/@_+\-:=!?]*$")
 MAX_INPUT_TEXT_CHARS = 1_000
 MAX_REPLACE_TEXT_CHARS = 4_000
 MAX_CLIPBOARD_TEXT_CHARS = 20_000
+DEFAULT_LONG_PRESS_DURATION_MS = 800
 SUPPORTED_DIRECTIONS = {"up", "down", "left", "right"}
 BACKEND_POLICIES = {"auto", "companion", "adb"}
-ROOT_POLICIES = {"disabled", "allowed", "required"}
+ROOT_POLICIES = {"disabled", "allowed"}
 KEY_EVENT_NAMES = {
     "BACK": "KEYCODE_BACK",
     "HOME": "KEYCODE_HOME",
@@ -76,7 +77,7 @@ class AndroidController:
         if root_policy not in ROOT_POLICIES:
             raise ControlError(
                 "INVALID_ROOT_POLICY",
-                "root policy must be disabled, allowed, or required.",
+                "root policy must be disabled or allowed.",
                 exit_code=2,
             )
         self.adb = adb
@@ -124,7 +125,7 @@ class AndroidController:
             check=False,
         ).text
         companion_status = (
-            self.companion.status(probe=True).to_dict()
+            self.companion.status().to_dict()
             if self.companion is not None
             else {
                 "installed": False,
@@ -165,8 +166,14 @@ class AndroidController:
         max_nodes: int,
         output_directory: Path | None,
     ) -> dict[str, Any]:
-        if self._companion_ready():
-            assert self.companion_capture is not None
+        if output_directory is not None and output_directory.expanduser().exists():
+            raise ControlError(
+                "ARTIFACT_DIRECTORY_EXISTS",
+                "Observation output directory already exists; choose a new path.",
+                {"path": str(output_directory.expanduser())},
+                exit_code=2,
+            )
+        if self.backend_policy != "adb" and self.companion_capture is not None:
             try:
                 return self.companion_capture.capture(
                     self.serial,
@@ -177,6 +184,12 @@ class AndroidController:
             except CompanionUnavailable as failure:
                 if self.backend_policy == "companion":
                     raise self._companion_unavailable(failure) from failure
+        elif self.backend_policy == "companion":
+            raise ControlError(
+                "COMPANION_UNAVAILABLE",
+                "Companion backend was required but no host client is configured.",
+                exit_code=5,
+            )
         return self.capture.capture(
             self.serial,
             include_screenshot=include_screenshot,
@@ -193,7 +206,11 @@ class AndroidController:
         coordinate_space: str,
         observation_path: Path | None,
     ) -> dict[str, Any]:
-        point = self._resolve_point(x, y, coordinate_space, observation_path)
+        (point,) = self._resolve_points(
+            ((x, y),),
+            coordinate_space,
+            observation_path,
+        )
         companion = self._try_companion_action(
             "tap",
             {"x": point[0], "y": point[1]},
@@ -220,8 +237,11 @@ class AndroidController:
                 "tap-area requires x2 > x1 and y2 > y1.",
                 exit_code=2,
             )
-        first = self._resolve_point(x1, y1, coordinate_space, observation_path)
-        second = self._resolve_point(x2, y2, coordinate_space, observation_path)
+        first, second = self._resolve_points(
+            ((x1, y1), (x2, y2)),
+            coordinate_space,
+            observation_path,
+        )
         center = ((first[0] + second[0]) // 2, (first[1] + second[1]) // 2)
         companion = self._try_companion_action(
             "tap",
@@ -245,13 +265,14 @@ class AndroidController:
 
     def tap_element(self, observation_path: Path, index: int) -> dict[str, Any]:
         observation = Observation.load(observation_path)
+        self._validate_observation_policy(observation)
         if observation.backend == COMPANION_BACKEND:
             return self._required_companion_node_action(
                 "tap_element",
                 observation,
                 index,
             )
-        stored, live, node = self._validated_live_node(observation_path, index)
+        live, node = self._validated_live_node(observation, index)
         target = node.action_bounds or node.bounds
         self.adb.shell(
             self.serial,
@@ -259,7 +280,7 @@ class AndroidController:
         )
         return self._delivered_result(
             "tap_element",
-            observation_id=stored.observation_id,
+            observation_id=observation.observation_id,
             live_observation_id=live.observation_id,
             index=index,
             matched_node=node.to_dict(),
@@ -277,7 +298,11 @@ class AndroidController:
         observation_path: Path | None,
     ) -> dict[str, Any]:
         duration = _bounded(duration_ms, 300, 3_000, "duration_ms")
-        point = self._resolve_point(x, y, coordinate_space, observation_path)
+        (point,) = self._resolve_points(
+            ((x, y),),
+            coordinate_space,
+            observation_path,
+        )
         companion = self._try_companion_action(
             "long_press",
             {"x": point[0], "y": point[1], "duration_ms": duration},
@@ -307,18 +332,16 @@ class AndroidController:
         self,
         observation_path: Path,
         index: int,
-        duration_ms: int,
     ) -> dict[str, Any]:
-        duration = _bounded(duration_ms, 300, 3_000, "duration_ms")
         observation = Observation.load(observation_path)
+        self._validate_observation_policy(observation)
         if observation.backend == COMPANION_BACKEND:
             return self._required_companion_node_action(
                 "long_press_element",
                 observation,
                 index,
-                {"duration_ms": duration},
             )
-        stored, live, node = self._validated_live_node(observation_path, index)
+        live, node = self._validated_live_node(observation, index)
         target = node.long_action_bounds or node.action_bounds or node.bounds
         self.adb.shell(
             self.serial,
@@ -329,17 +352,17 @@ class AndroidController:
                 str(target.center_y),
                 str(target.center_x),
                 str(target.center_y),
-                str(duration),
+                str(DEFAULT_LONG_PRESS_DURATION_MS),
             ],
         )
         return self._delivered_result(
             "long_press_element",
-            observation_id=stored.observation_id,
+            observation_id=observation.observation_id,
             live_observation_id=live.observation_id,
             index=index,
             matched_node=node.to_dict(),
             point={"x": target.center_x, "y": target.center_y},
-            duration_ms=duration,
+            duration_ms=DEFAULT_LONG_PRESS_DURATION_MS,
             note="ADB delivered a stationary swipe; verify the resulting UI state.",
         )
 
@@ -355,8 +378,17 @@ class AndroidController:
         observation_path: Path | None,
     ) -> dict[str, Any]:
         duration = _bounded(duration_ms, 100, 3_000, "duration_ms")
-        start = self._resolve_point(x1, y1, coordinate_space, observation_path)
-        end = self._resolve_point(x2, y2, coordinate_space, observation_path)
+        if (x1, y1) == (x2, y2):
+            raise ControlError(
+                "INVALID_SWIPE",
+                "swipe start and end points must differ; use long-press for a stationary gesture.",
+                exit_code=2,
+            )
+        start, end = self._resolve_points(
+            ((x1, y1), (x2, y2)),
+            coordinate_space,
+            observation_path,
+        )
         if start == end:
             raise ControlError(
                 "INVALID_SWIPE",
@@ -407,9 +439,11 @@ class AndroidController:
         duration = _bounded(duration_ms, 100, 3_000, "duration_ms")
         settle = _bounded(settle_ms, 100, 5_000, "settle_ms")
         has_target = _validate_optional_observed_node(observation_path, index)
+        requested_observation: Observation | None = None
         if has_target:
             assert observation_path is not None and index is not None
             requested_observation = Observation.load(observation_path)
+            self._validate_observation_policy(requested_observation)
             if requested_observation.backend == COMPANION_BACKEND:
                 return self._required_companion_node_action(
                     "scroll",
@@ -428,7 +462,8 @@ class AndroidController:
         target_details: dict[str, Any] | None = None
         if has_target:
             assert observation_path is not None and index is not None
-            stored, before, node = self._validated_live_node(observation_path, index)
+            assert requested_observation is not None
+            before, node = self._validated_live_node(requested_observation, index)
             bounds = node.scroll_bounds or (node.bounds if node.scrollable else None)
             if bounds is None:
                 raise ControlError(
@@ -438,7 +473,7 @@ class AndroidController:
                     exit_code=4,
                 )
             target_details = {
-                "observation_id": stored.observation_id,
+                "observation_id": requested_observation.observation_id,
                 "index": index,
                 "matched_node": node.to_dict(),
             }
@@ -507,9 +542,11 @@ class AndroidController:
     ) -> dict[str, Any]:
         _validate_text_length(text, MAX_INPUT_TEXT_CHARS, "input-text", allow_empty=False)
         has_target = _validate_optional_observed_node(observation_path, index)
+        observation: Observation | None = None
         if has_target:
             assert observation_path is not None and index is not None
             observation = Observation.load(observation_path)
+            self._validate_observation_policy(observation)
             if observation.backend == COMPANION_BACKEND:
                 return self._required_companion_node_action(
                     "input_text",
@@ -525,20 +562,7 @@ class AndroidController:
             )
             if companion is not None:
                 return companion
-        encoded = encode_adb_input_text(text)
-        before = self._prepare_text_target(observation_path, index)
-        self.adb.shell(self.serial, ["input", "text", encoded])
-        return self._delivered_result(
-            "input_text",
-            chars=len(text),
-            method="ADB_INPUT_TEXT",
-            focused_node=before.to_dict(),
-            verified=False,
-            note=(
-                "ASCII text was delivered to the currently focused editable node; verify "
-                "the value."
-            ),
-        )
+        return self._input_text_adb(text, observation, index)
 
     def clear_text(
         self,
@@ -548,10 +572,13 @@ class AndroidController:
         observation_path: Path | None = None,
         index: int | None = None,
     ) -> dict[str, Any]:
+        _validate_clear_parameters(delete_count, settle_ms)
         has_target = _validate_optional_observed_node(observation_path, index)
+        observation: Observation | None = None
         if has_target:
             assert observation_path is not None and index is not None
             observation = Observation.load(observation_path)
+            self._validate_observation_policy(observation)
             if observation.backend == COMPANION_BACKEND:
                 return self._required_companion_node_action(
                     "clear_text",
@@ -562,95 +589,12 @@ class AndroidController:
             companion = self._try_companion_action("clear_text", {}, tool="clear_text")
             if companion is not None:
                 return companion
-        node = self._prepare_text_target(observation_path, index)
-        if not node.text_available:
-            raise ControlError(
-                "TEXT_READBACK_UNAVAILABLE",
-                "The active observation backend cannot read field text, so clear/replace "
-                "cannot be verified.",
-                {"node": node.to_dict()},
-                exit_code=5,
-            )
-        if node.password and delete_count is None:
-            raise ControlError(
-                "UNREADABLE_PASSWORD",
-                "The focused password value is unreadable; pass --delete-count or use an "
-                "Accessibility companion.",
-                exit_code=5,
-            )
-        count = delete_count if delete_count is not None else len(node.text)
-        if count < 0 or count > 4_000:
-            raise ControlError(
-                "INVALID_DELETE_COUNT",
-                "delete_count must be between 0 and 4000.",
-                {"delete_count": count},
-                exit_code=2,
-            )
-        if count == 0:
-            verified = not node.password and node.text == ""
-            result = {
-                "ok": verified,
-                "tool": "clear_text",
-                "serial": self.serial,
-                "already_empty": verified,
-                "delivered": False,
-                "verified": verified,
-            }
-            if not verified:
-                result["code"] = (
-                    "CLEAR_OUTCOME_UNKNOWN" if node.password else "CLEAR_VERIFICATION_FAILED"
-                )
-                result["message"] = (
-                    "A zero delete count cannot prove that a password field is empty."
-                    if node.password
-                    else "The focused field is not empty and delete_count was zero."
-                )
-            return result
-        self.adb.shell(self.serial, ["input", "keyevent", "KEYCODE_MOVE_END"])
-        remaining = count
-        while remaining > 0:
-            batch = min(remaining, 100)
-            self.adb.shell(
-                self.serial,
-                ["input", "keyevent", *(["KEYCODE_DEL"] * batch)],
-                timeout_seconds=max(15, batch / 4),
-            )
-            remaining -= batch
-        time.sleep(_bounded(settle_ms, 100, 5_000, "settle_ms") / 1_000)
-        after = self.capture.capture(
-            self.serial,
-            include_screenshot=False,
-            max_nodes=500,
-            persist=False,
+        result, _ = self._clear_text_adb(
+            delete_count=delete_count,
+            settle_ms=settle_ms,
+            observation=observation,
+            index=index,
         )
-        focused = [item for item in after.nodes if item.focused and item.editable]
-        verified = len(focused) == 1 and not focused[0].password and focused[0].text == ""
-        result = {
-            "ok": verified,
-            "tool": "clear_text",
-            "serial": self.serial,
-            "method": "MOVE_END_AND_KEYCODE_DEL",
-            "delete_count": count,
-            "delivered": True,
-            "verified": verified,
-            "note": (
-                "Password fields cannot be read back."
-                if node.password
-                else "Focused text was re-observed."
-            ),
-        }
-        if not verified:
-            result["code"] = (
-                "CLEAR_OUTCOME_UNKNOWN" if node.password else "CLEAR_VERIFICATION_FAILED"
-            )
-            result["message"] = (
-                "Delete key events were delivered, but a password field cannot be read back."
-                if node.password
-                else (
-                    "Delete key events were delivered, but the focused field was not observed "
-                    "as empty."
-                )
-            )
         return result
 
     def replace_text(
@@ -663,10 +607,13 @@ class AndroidController:
         index: int | None = None,
     ) -> dict[str, Any]:
         _validate_text_length(text, MAX_REPLACE_TEXT_CHARS, "replace-text", allow_empty=True)
+        _validate_clear_parameters(delete_count, settle_ms)
         has_target = _validate_optional_observed_node(observation_path, index)
+        observation: Observation | None = None
         if has_target:
             assert observation_path is not None and index is not None
             observation = Observation.load(observation_path)
+            self._validate_observation_policy(observation)
             if observation.backend == COMPANION_BACKEND:
                 return self._required_companion_node_action(
                     "replace_text",
@@ -682,12 +629,13 @@ class AndroidController:
             )
             if companion is not None:
                 return companion
-        if text:
-            encode_adb_input_text(text)
-        cleared = self.clear_text(
+        encoded = encode_adb_input_text(text) if text else None
+        # Keep the composite operation on one executor; verified clear is sufficient
+        # to deliver the pre-encoded text without another target lookup.
+        cleared, target = self._clear_text_adb(
             delete_count=delete_count,
             settle_ms=settle_ms,
-            observation_path=observation_path,
+            observation=observation,
             index=index,
         )
         if not cleared.get("ok"):
@@ -703,10 +651,22 @@ class AndroidController:
                 "input": None,
                 "verified": False,
             }
-        typed = self.input_text(text) if text else None
-        time.sleep(_bounded(settle_ms, 100, 5_000, "settle_ms") / 1_000)
+        if encoded is None:
+            return {
+                "ok": True,
+                "tool": "replace_text",
+                "serial": self.serial,
+                "method": "CLEAR_ONLY",
+                "clear": cleared,
+                "input": None,
+                "verified": True,
+                "observed_text": "",
+                "note": "Replacement was completed by the verified clear operation.",
+            }
+        typed = self._deliver_adb_text(text, encoded)
+        time.sleep(settle_ms / 1_000)
         after = self._focused_editable_observation()
-        verified = not after.password and after.text == text
+        verified = _same_text_target(target, after) and not after.password and after.text == text
         return {
             "ok": verified,
             "tool": "replace_text",
@@ -723,8 +683,8 @@ class AndroidController:
                 else {
                     "code": "REPLACE_VERIFICATION_FAILED",
                     "message": (
-                        "Text delivery completed, but UIAutomator did not report the requested "
-                        "value."
+                        "Text delivery completed, but the same focused field was not "
+                        "re-observed with the requested value."
                     ),
                 }
             ),
@@ -791,38 +751,64 @@ class AndroidController:
         activity: str | None,
         uri: str | None,
     ) -> dict[str, Any]:
-        provided = sum(value is not None for value in (package, activity, uri))
-        if provided != 1:
+        provided = [
+            (name, value)
+            for name, value in (("package", package), ("activity", activity), ("uri", uri))
+            if value is not None
+        ]
+        if len(provided) != 1:
             raise ControlError(
                 "INVALID_LAUNCH_TARGET",
                 "Provide exactly one of --package, --activity, or --uri.",
                 exit_code=2,
             )
-        if activity:
-            command = ["am", "start", "-W", "-n", activity]
-            target = activity
+        kind, raw_target = provided[0]
+        target = raw_target.strip()
+        if not target:
+            raise ControlError(
+                "INVALID_LAUNCH_TARGET",
+                f"--{kind} must not be empty.",
+                exit_code=2,
+            )
+        if kind == "activity":
+            command = ["am", "start", "-W", "-n", target]
             method = "AM_START_ACTIVITY"
-        elif uri:
-            command = ["am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", uri]
-            target = uri
+        elif kind == "uri":
+            command = ["am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", target]
             method = "AM_START_URI"
         else:
             command = [
                 "monkey",
                 "-p",
-                package or "",
+                target,
                 "-c",
                 "android.intent.category.LAUNCHER",
                 "1",
             ]
-            target = package
             method = "MONKEY_LAUNCHER"
         result = self.adb.shell(self.serial, command, timeout_seconds=30)
+        output = (result.text + "\n" + result.error_text).strip()
+        started = (
+            "Events injected: 1" in output
+            if method == "MONKEY_LAUNCHER"
+            else "Status: ok" in output
+        )
+        if not started:
+            return {
+                "ok": False,
+                "tool": "launch_app",
+                "serial": self.serial,
+                "code": "LAUNCH_FAILED",
+                "message": "Android did not report that the launch target started.",
+                "method": method,
+                "target": target,
+                "output": output[-2_000:],
+            }
         return self._delivered_result(
             "launch_app",
             method=method,
             target=target,
-            output=result.text.strip()[-2_000:],
+            output=output[-2_000:],
         )
 
     def wait_text(
@@ -833,7 +819,7 @@ class AndroidController:
         match_mode: str,
         include_desc: bool,
     ) -> dict[str, Any]:
-        needle = text.strip()
+        needle = text
         if not needle:
             raise ControlError("INVALID_TEXT", "wait-text requires non-empty text.", exit_code=2)
         mode = match_mode.strip().lower()
@@ -969,7 +955,7 @@ class AndroidController:
             "tool": "companion_status",
             "serial": self.serial,
             "backend_policy": self.backend_policy,
-            "companion": self.companion.status(probe=True).to_dict(),
+            "companion": self.companion.status().to_dict(),
         }
 
     def install_companion(self, apk: Path) -> dict[str, Any]:
@@ -1013,11 +999,11 @@ class AndroidController:
                 "root_policy": self.root_policy,
                 "probed": False,
                 "note": (
-                    "No su process was started. Pass --probe with --root-policy allowed or "
-                    "required to request the Root Manager decision explicitly."
+                    "No su process was started. Pass --probe with --root-policy allowed "
+                    "to request the Root Manager decision explicitly."
                 ),
             }
-        return self._root_action("root_status", {"probe": True}, tool="root_status")
+        return self._root_action("root_status", {}, tool="root_status")
 
     def root_diagnostics(self) -> dict[str, Any]:
         return self._root_action("root_diagnostics", {}, tool="root_diagnostics")
@@ -1044,13 +1030,12 @@ class AndroidController:
             tool="root_enable_companion_accessibility",
         )
 
-    def _resolve_point(
+    def _resolve_points(
         self,
-        x: int,
-        y: int,
+        points: tuple[tuple[int, int], ...],
         coordinate_space: str,
         observation_path: Path | None,
-    ) -> tuple[int, int]:
+    ) -> tuple[tuple[int, int], ...]:
         space = coordinate_space.strip().lower()
         if space not in {"screen", "screenshot"}:
             raise ControlError(
@@ -1058,9 +1043,17 @@ class AndroidController:
                 "coordinate-space must be screen or screenshot.",
                 exit_code=2,
             )
+        for x, y in points:
+            if x < 0 or y < 0:
+                raise ControlError(
+                    "COORDINATE_OUT_OF_RANGE",
+                    "Coordinate values must not be negative.",
+                    {"x": x, "y": y},
+                    exit_code=2,
+                )
         if space == "screen":
             display = self.adb.display_info(self.serial)
-            return validate_screen_point(x, y, display)
+            return tuple(validate_screen_point(x, y, display) for x, y in points)
         if observation_path is None:
             raise ControlError(
                 "OBSERVATION_REQUIRED",
@@ -1068,7 +1061,6 @@ class AndroidController:
                 exit_code=2,
             )
         observation = Observation.load(observation_path)
-        self._validate_observation_context(observation)
         if not observation.screenshot_width or not observation.screenshot_height:
             raise ControlError(
                 "SCREENSHOT_NOT_AVAILABLE",
@@ -1076,29 +1068,42 @@ class AndroidController:
                 {"observation_id": observation.observation_id},
                 exit_code=4,
             )
-        if not 0 <= x < observation.screenshot_width or not 0 <= y < observation.screenshot_height:
-            raise ControlError(
-                "COORDINATE_OUT_OF_RANGE",
-                "Screenshot coordinate is outside the observation image.",
-                {
-                    "x": x,
-                    "y": y,
-                    "width": observation.screenshot_width,
-                    "height": observation.screenshot_height,
-                },
-                exit_code=2,
-            )
-        screen_x = int(x * observation.display.width / observation.screenshot_width)
-        screen_y = int(y * observation.display.height / observation.screenshot_height)
-        return validate_screen_point(screen_x, screen_y, observation.display)
+        for x, y in points:
+            if (
+                not 0 <= x < observation.screenshot_width
+                or not 0 <= y < observation.screenshot_height
+            ):
+                raise ControlError(
+                    "COORDINATE_OUT_OF_RANGE",
+                    "Screenshot coordinate is outside the observation image.",
+                    {
+                        "x": x,
+                        "y": y,
+                        "width": observation.screenshot_width,
+                        "height": observation.screenshot_height,
+                    },
+                    exit_code=2,
+                )
+        self._validate_observation_context(observation)
+        resolved: list[tuple[int, int]] = []
+        for x, y in points:
+            screen_x = int(x * observation.display.width / observation.screenshot_width)
+            screen_y = int(y * observation.display.height / observation.screenshot_height)
+            resolved.append(validate_screen_point(screen_x, screen_y, observation.display))
+        return tuple(resolved)
 
     def _validated_live_node(
         self,
-        observation_path: Path,
+        stored: Observation,
         index: int,
-    ) -> tuple[Observation, Observation, UiNode]:
-        stored = Observation.load(observation_path)
-        self._validate_observation_context(stored)
+    ) -> tuple[Observation, UiNode]:
+        if stored.serial != self.serial:
+            raise ControlError(
+                "OBSERVATION_DEVICE_MISMATCH",
+                "Observation belongs to a different Android device.",
+                {"observation_serial": stored.serial, "selected_serial": self.serial},
+                exit_code=4,
+            )
         target = stored.node(index)
         live = self.capture.capture(
             self.serial,
@@ -1122,14 +1127,17 @@ class AndroidController:
                 {"index": index, "node": matched.to_dict()},
                 exit_code=4,
             )
-        return stored, live, matched
+        return live, matched
 
     def _validate_observation_context(self, observation: Observation) -> None:
         if observation.serial != self.serial:
             raise ControlError(
                 "OBSERVATION_DEVICE_MISMATCH",
                 "Observation belongs to a different Android device.",
-                {"observation_serial": observation.serial, "selected_serial": self.serial},
+                {
+                    "observation_serial": observation.serial,
+                    "selected_serial": self.serial,
+                },
                 exit_code=4,
             )
         display = self.adb.display_info(self.serial)
@@ -1191,16 +1199,146 @@ class AndroidController:
             )
         return focused[0]
 
-    def _prepare_text_target(
+    def _input_text_adb(
         self,
-        observation_path: Path | None,
+        text: str,
+        observation: Observation | None,
+        index: int | None,
+    ) -> dict[str, Any]:
+        encoded = encode_adb_input_text(text)
+        target = self._resolve_text_target(observation, index)
+        before = self._focus_text_target(target, index)
+        result = self._deliver_adb_text(text, encoded)
+        result["focused_node"] = before.to_dict()
+        return result
+
+    def _deliver_adb_text(self, text: str, encoded: str) -> dict[str, Any]:
+        self.adb.shell(self.serial, ["input", "text", encoded])
+        return self._delivered_result(
+            "input_text",
+            chars=len(text),
+            method="ADB_INPUT_TEXT",
+            verified=False,
+            note=(
+                "ASCII text was delivered to the currently focused editable node; verify "
+                "the value."
+            ),
+        )
+
+    def _clear_text_adb(
+        self,
+        *,
+        delete_count: int | None,
+        settle_ms: int,
+        observation: Observation | None,
+        index: int | None,
+    ) -> tuple[dict[str, Any], UiNode]:
+        node = self._resolve_text_target(observation, index)
+        if not node.text_available:
+            raise ControlError(
+                "TEXT_READBACK_UNAVAILABLE",
+                "The active observation backend cannot read field text, so clear/replace "
+                "cannot be verified.",
+                {"node": node.to_dict()},
+                exit_code=5,
+            )
+        if node.password and delete_count is None:
+            raise ControlError(
+                "UNREADABLE_PASSWORD",
+                "The focused password value is unreadable; pass --delete-count or use an "
+                "Accessibility companion.",
+                exit_code=5,
+            )
+        count = delete_count if delete_count is not None else len(node.text)
+        if delete_count is None and count > 4_000:
+            raise ControlError(
+                "INVALID_DELETE_COUNT",
+                "delete_count must be between 0 and 4000.",
+                {"delete_count": count},
+                exit_code=2,
+            )
+        node = self._focus_text_target(node, index)
+        if count == 0:
+            verified = not node.password and node.text == ""
+            result = {
+                "ok": verified,
+                "tool": "clear_text",
+                "serial": self.serial,
+                "already_empty": verified,
+                "delivered": False,
+                "verified": verified,
+            }
+            if not verified:
+                result["code"] = (
+                    "CLEAR_OUTCOME_UNKNOWN" if node.password else "CLEAR_VERIFICATION_FAILED"
+                )
+                result["message"] = (
+                    "A zero delete count cannot prove that a password field is empty."
+                    if node.password
+                    else "The focused field is not empty and delete_count was zero."
+                )
+            return result, node
+        self.adb.shell(self.serial, ["input", "keyevent", "KEYCODE_MOVE_END"])
+        remaining = count
+        while remaining > 0:
+            batch = min(remaining, 100)
+            self.adb.shell(
+                self.serial,
+                ["input", "keyevent", *(["KEYCODE_DEL"] * batch)],
+                timeout_seconds=max(15, batch / 4),
+            )
+            remaining -= batch
+        time.sleep(settle_ms / 1_000)
+        after = self.capture.capture(
+            self.serial,
+            include_screenshot=False,
+            max_nodes=500,
+            persist=False,
+        )
+        focused = [item for item in after.nodes if item.focused and item.editable]
+        verified = (
+            len(focused) == 1
+            and _same_text_target(node, focused[0])
+            and not focused[0].password
+            and focused[0].text == ""
+        )
+        result = {
+            "ok": verified,
+            "tool": "clear_text",
+            "serial": self.serial,
+            "method": "MOVE_END_AND_KEYCODE_DEL",
+            "delete_count": count,
+            "delivered": True,
+            "verified": verified,
+            "note": (
+                "Password fields cannot be read back."
+                if node.password
+                else "Focused text was re-observed."
+            ),
+        }
+        if not verified:
+            result["code"] = (
+                "CLEAR_OUTCOME_UNKNOWN" if node.password else "CLEAR_VERIFICATION_FAILED"
+            )
+            result["message"] = (
+                "Delete key events were delivered, but a password field cannot be read back."
+                if node.password
+                else (
+                    "Delete key events were delivered, but the same focused field was not "
+                    "re-observed as empty."
+                )
+            )
+        return result, node
+
+    def _resolve_text_target(
+        self,
+        observation: Observation | None,
         index: int | None,
     ) -> UiNode:
-        has_target = _validate_optional_observed_node(observation_path, index)
-        if not has_target:
+        if observation is None:
             return self._focused_editable_observation()
-        assert observation_path is not None and index is not None
-        _, _, target = self._validated_live_node(observation_path, index)
+        assert index is not None
+        _, target = self._validated_live_node(observation, index)
         if not target.editable:
             raise ControlError(
                 "NODE_NOT_EDITABLE",
@@ -1208,6 +1346,11 @@ class AndroidController:
                 {"index": index, "node": target.to_dict()},
                 exit_code=4,
             )
+        return target
+
+    def _focus_text_target(self, target: UiNode, index: int | None) -> UiNode:
+        if index is None:
+            return target
         bounds = target.action_bounds or target.bounds
         self.adb.shell(
             self.serial,
@@ -1262,7 +1405,7 @@ class AndroidController:
             **values,
         }
 
-    def _companion_ready(self) -> bool:
+    def _should_try_companion(self) -> bool:
         if self.backend_policy == "adb":
             return False
         if self.companion is None:
@@ -1273,32 +1416,7 @@ class AndroidController:
                     exit_code=5,
                 )
             return False
-        try:
-            hello = self.companion.call("hello", {})
-        except CompanionUnavailable as failure:
-            if self.backend_policy == "companion":
-                raise self._companion_unavailable(failure) from failure
-            return False
-        if not hello.get("ok"):
-            code = str(hello.get("code", "COMPANION_UNAVAILABLE"))
-            if code in {"AUTH_FAILED", "PAIRING_REQUIRED"} or self.backend_policy == "companion":
-                raise ControlError(
-                    code,
-                    str(hello.get("message", "Companion handshake failed.")),
-                    exit_code=5,
-                )
-            return False
-        capabilities = hello.get("capabilities") or {}
-        if capabilities.get("accessibility") is True:
-            return True
-        if self.backend_policy == "companion":
-            raise ControlError(
-                "ACCESSIBILITY_UNAVAILABLE",
-                "Companion is reachable but its Accessibility service is not active.",
-                {"hello": hello},
-                exit_code=5,
-            )
-        return False
+        return True
 
     def _try_companion_action(
         self,
@@ -1308,7 +1426,7 @@ class AndroidController:
         tool: str,
         timeout_seconds: float | None = None,
     ) -> dict[str, Any] | None:
-        if not self._companion_ready():
+        if not self._should_try_companion():
             return None
         assert self.companion is not None
         try:
@@ -1346,6 +1464,13 @@ class AndroidController:
         index: int,
         extra: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        if observation.serial != self.serial:
+            raise ControlError(
+                "OBSERVATION_DEVICE_MISMATCH",
+                "Observation belongs to a different Android device.",
+                {"observation_serial": observation.serial, "selected_serial": self.serial},
+                exit_code=4,
+            )
         if self.companion is None or self.backend_policy == "adb":
             raise ControlError(
                 "CROSS_BACKEND_NODE",
@@ -1361,6 +1486,19 @@ class AndroidController:
             raise self._companion_unavailable(failure) from failure
         return self._companion_result(operation, result)
 
+    def _validate_observation_policy(self, observation: Observation) -> None:
+        if self.backend_policy == "companion" and observation.backend != COMPANION_BACKEND:
+            raise ControlError(
+                "CROSS_BACKEND_NODE",
+                "A non-Companion observation cannot be used when the Companion "
+                "backend is required.",
+                {
+                    "backend_policy": self.backend_policy,
+                    "observation_backend": observation.backend,
+                },
+                exit_code=4,
+            )
+
     def _root_action(
         self,
         operation: str,
@@ -1371,7 +1509,7 @@ class AndroidController:
         if self.root_policy == "disabled":
             raise ControlError(
                 "ROOT_DISABLED",
-                "Root use is disabled. Pass --root-policy allowed or required explicitly.",
+                "Root use is disabled. Pass --root-policy allowed explicitly.",
                 exit_code=5,
             )
         if self.companion is None:
@@ -1380,15 +1518,11 @@ class AndroidController:
                 "Typed Root operations execute inside the Companion APK.",
                 exit_code=5,
             )
-        self.companion.pair()
         try:
             raw_result = self.companion.call(operation, params, timeout_seconds=15)
         except CompanionUnavailable as failure:
             raise self._companion_unavailable(failure) from failure
         result = self._companion_result(tool, raw_result)
-        if self.root_policy == "required" and not result.get("ok"):
-            result["code"] = "ROOT_UNAVAILABLE"
-            result["message"] = "Root was required, but the typed Companion operation failed."
         result["root_policy"] = self.root_policy
         return result
 
@@ -1460,6 +1594,17 @@ def match_live_node(target: UiNode, live_nodes: Iterable[UiNode]) -> UiNode:
     )
 
 
+def _same_text_target(before: UiNode, after: UiNode) -> bool:
+    return (
+        before.package_name == after.package_name
+        and before.class_name == after.class_name
+        and before.path == after.path
+        and before.resource_id == after.resource_id
+        and before.desc == after.desc
+        and before.bounds == after.bounds
+    )
+
+
 def validate_screen_point(x: int, y: int, display: DisplayInfo) -> tuple[int, int]:
     if not 0 <= x < display.width or not 0 <= y < display.height:
         raise ControlError(
@@ -1508,6 +1653,17 @@ def _validate_text_length(
             "TEXT_TOO_LONG",
             f"{tool} accepts at most {maximum} characters.",
             {"chars": len(text), "maximum": maximum},
+            exit_code=2,
+        )
+
+
+def _validate_clear_parameters(delete_count: int | None, settle_ms: int) -> None:
+    _bounded(settle_ms, 100, 5_000, "settle_ms")
+    if delete_count is not None and not 0 <= delete_count <= 4_000:
+        raise ControlError(
+            "INVALID_DELETE_COUNT",
+            "delete_count must be between 0 and 4000.",
+            {"delete_count": delete_count},
             exit_code=2,
         )
 
@@ -1564,13 +1720,38 @@ def infer_scroll_movement(
         delta = (current.center_y - old.center_y) if vertical else (current.center_x - old.center_x)
         if abs(delta) >= 4:
             deltas.append(delta)
-    if not deltas:
+    if len(deltas) < 2:
         return {
             "status": "OUTCOME_UNKNOWN",
-            "message": "The swipe was delivered, but no unique node movement proved a scroll.",
+            "message": "The swipe was delivered, but fewer than two anchors showed movement.",
             "matched_anchor_count": len(set(before_anchors) & set(after_anchors)),
+            "moving_anchor_count": len(deltas),
         }
-    median_delta = int(statistics.median(deltas))
+
+    positive = [delta for delta in deltas if delta > 0]
+    negative = [delta for delta in deltas if delta < 0]
+    dominant = positive if len(positive) > len(negative) else negative
+    if len(positive) == len(negative) or len(dominant) < 2 or len(dominant) * 3 < len(deltas) * 2:
+        return {
+            "status": "OUTCOME_UNKNOWN",
+            "message": "Anchor movement did not have a consistent dominant direction.",
+            "moving_anchor_count": len(deltas),
+            "positive_count": len(positive),
+            "negative_count": len(negative),
+        }
+
+    center = float(statistics.median(dominant))
+    tolerance = max(4.0, abs(center) * 0.5)
+    consistent = [delta for delta in dominant if abs(delta - center) <= tolerance]
+    if len(consistent) < 2 or len(consistent) * 3 < len(deltas) * 2:
+        return {
+            "status": "OUTCOME_UNKNOWN",
+            "message": "Anchor movement was too dispersed to prove a scroll.",
+            "moving_anchor_count": len(deltas),
+            "consistent_anchor_count": len(consistent),
+        }
+
+    median_delta = int(statistics.median(consistent))
     expected_sign = -1 if direction in {"down", "right"} else 1
     if median_delta * expected_sign <= 0:
         return {
@@ -1578,7 +1759,7 @@ def infer_scroll_movement(
             "message": "Live node anchors moved opposite to the requested content direction.",
             "axis": "y" if vertical else "x",
             "median_content_delta": median_delta,
-            "sample_count": len(deltas),
+            "sample_count": len(consistent),
         }
     return {
         "status": "MOVED",
@@ -1586,7 +1767,7 @@ def infer_scroll_movement(
         "verified_by": "anchor_motion",
         "axis": "y" if vertical else "x",
         "median_content_delta": median_delta,
-        "sample_count": len(deltas),
+        "sample_count": len(consistent),
     }
 
 

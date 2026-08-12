@@ -10,7 +10,7 @@ import secrets
 import socket
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -86,28 +86,13 @@ class CompanionTokenStore:
         token = secrets.token_urlsafe(32)
         temporary = path.with_suffix(".tmp")
         temporary.write_text(
-            json.dumps({"serial": serial, "token": token}, indent=2) + "\n",
+            json.dumps({"token": token}, indent=2) + "\n",
             encoding="utf-8",
         )
         os.chmod(temporary, 0o600)
         temporary.replace(path)
         os.chmod(path, 0o600)
         return token
-
-    def reset(self, serial: str) -> bool:
-        path = self._path(serial)
-        try:
-            path.unlink()
-            return True
-        except FileNotFoundError:
-            return False
-        except OSError as failure:
-            raise ControlError(
-                "COMPANION_TOKEN_RESET_FAILED",
-                f"Failed to remove the companion host token: {failure}",
-                {"path": str(path)},
-                exit_code=3,
-            ) from failure
 
     def _path(self, serial: str) -> Path:
         digest = hashlib.sha256(serial.encode("utf-8")).hexdigest()[:20]
@@ -130,16 +115,18 @@ class CompanionClient:
         self.token_store = token_store or CompanionTokenStore()
         self.timeout_seconds = timeout_seconds
 
-    def status(self, *, probe: bool = True) -> CompanionStatus:
+    def status(self) -> CompanionStatus:
         installed = self._package_installed()
+        if not installed:
+            return CompanionStatus(False, False, False)
         enabled = self._accessibility_enabled()
-        if not installed or not enabled or not probe:
-            return CompanionStatus(installed, enabled, False)
+        if not enabled:
+            return CompanionStatus(True, False, False)
         try:
             hello = self.call("hello", {})
         except CompanionUnavailable as failure:
             return CompanionStatus(installed, enabled, False, unavailable_reason=str(failure))
-        return CompanionStatus(installed, enabled, bool(hello.get("ok")), hello=hello)
+        return CompanionStatus(installed, enabled, True, hello=hello)
 
     def call(
         self,
@@ -175,7 +162,7 @@ class CompanionClient:
             )
         result = response.get("result")
         if response.get("ok") and isinstance(result, dict):
-            return {"ok": True, **result}
+            return result
         code = str(response.get("code", "COMPANION_ACTION_FAILED"))
         return {
             "ok": False,
@@ -184,7 +171,7 @@ class CompanionClient:
             **({"details": response["details"]} if "details" in response else {}),
         }
 
-    def install(self, apk: Path, *, replace: bool = True) -> dict[str, Any]:
+    def install(self, apk: Path) -> dict[str, Any]:
         resolved = apk.expanduser().resolve()
         if not resolved.is_file():
             raise ControlError(
@@ -193,29 +180,47 @@ class CompanionClient:
                 {"path": str(resolved)},
                 exit_code=2,
             )
-        args = ["-s", self.serial, "install"]
-        if replace:
-            args.append("-r")
-        args.append(str(resolved))
+        args = ["-s", self.serial, "install", "-r", str(resolved)]
         install = self.adb.run(args, timeout_seconds=120, check=False)
         if install.returncode != 0 or "Success" not in install.text:
+            output = (install.text + "\n" + install.error_text).strip()
+            message = install.error_text.strip() or install.text.strip() or "adb install failed."
+            if "INSTALL_FAILED_UPDATE_INCOMPATIBLE" in output:
+                message = (
+                    "The installed Companion uses a different signing certificate. "
+                    "A one-time explicit uninstall is required before installing this release."
+                )
             raise ControlError(
                 "COMPANION_INSTALL_FAILED",
-                install.error_text.strip() or install.text.strip() or "adb install failed.",
+                message,
                 {
                     "path": str(resolved),
                     "returncode": install.returncode,
-                    "stdout": install.text.strip()[-2_000:],
+                    "output": output[-2_000:],
                 },
                 exit_code=3,
             )
         pairing = self.pair()
         launch = self.adb.shell(
             self.serial,
-            ["am", "start", "-n", COMPANION_COMPONENT],
+            ["am", "start", "-W", "-n", COMPANION_COMPONENT],
             timeout_seconds=20,
             check=False,
         )
+        launch_output = (launch.text + "\n" + launch.error_text).strip()
+        if launch.returncode != 0 or "Status: ok" not in launch_output:
+            raise ControlError(
+                "COMPANION_ACTIVITY_OPEN_FAILED",
+                "Companion was installed and paired, but its setup activity did not start.",
+                {
+                    "path": str(resolved),
+                    "package": COMPANION_PACKAGE,
+                    "pairing": pairing,
+                    "returncode": launch.returncode,
+                    "output": launch_output[-2_000:],
+                },
+                exit_code=3,
+            )
         return {
             "ok": True,
             "tool": "install_companion",
@@ -224,11 +229,10 @@ class CompanionClient:
             "apk": str(resolved),
             "install_output": install.text.strip(),
             "pairing": pairing,
-            "activity_started": launch.returncode == 0,
             "next_step": (
                 "Enable ADB Control Companion in Android Accessibility settings, then run "
-                "companion-status. Root authorization remains optional and is only requested "
-                "by an explicit root-status --probe operation."
+                "companion-status. Root authorization remains optional and may be requested "
+                "only by explicitly allowed typed Root operations."
             ),
         }
 
@@ -258,7 +262,6 @@ class CompanionClient:
                 exit_code=3,
             )
         return {
-            "ok": True,
             "method": "ADB_SHELL_CONTENT_PROVIDER",
             "authority": PAIRING_URI,
         }
@@ -266,14 +269,16 @@ class CompanionClient:
     def open_settings(self) -> dict[str, Any]:
         result = self.adb.shell(
             self.serial,
-            ["am", "start", "-a", "android.settings.ACCESSIBILITY_SETTINGS"],
+            ["am", "start", "-W", "-a", "android.settings.ACCESSIBILITY_SETTINGS"],
             timeout_seconds=20,
             check=False,
         )
-        if result.returncode != 0:
+        output = (result.text + "\n" + result.error_text).strip()
+        if result.returncode != 0 or "Status: ok" not in output:
             raise ControlError(
                 "ACCESSIBILITY_SETTINGS_OPEN_FAILED",
-                result.error_text.strip() or result.text.strip(),
+                output or "Android Accessibility settings did not start.",
+                {"returncode": result.returncode, "output": output[-2_000:]},
                 exit_code=3,
             )
         return {
@@ -312,8 +317,8 @@ class CompanionClient:
                     ("127.0.0.1", port), timeout=timeout
                 ) as connection:
                     connection.settimeout(timeout)
-                    connection.sendall(payload)
                     sent = True
+                    connection.sendall(payload)
                     raw = _receive_line(connection)
             except (OSError, TimeoutError) as failure:
                 if not sent:
@@ -364,8 +369,7 @@ class CompanionClient:
             timeout_seconds=10,
             check=False,
         )
-        normalized = result.text.replace("$", "")
-        return COMPANION_PACKAGE in normalized and "ControlAccessibilityService" in normalized
+        return ACCESSIBILITY_COMPONENT in result.text
 
 
 class CompanionObservationCapture:
@@ -408,19 +412,38 @@ class CompanionObservationCapture:
                 exit_code=5,
             )
         nodes = tuple(UiNode.from_dict(value) for value in result.get("nodes", []))
-        raw_json = json.dumps(result, ensure_ascii=False, sort_keys=True).encode("utf-8")
-        hierarchy_sha256 = hashlib.sha256(raw_json).hexdigest()
-        created_at = datetime.now(UTC).isoformat()
+        screenshot = result.get("screenshot") or {}
+        encoded = screenshot.get("png_base64")
+        if include_screenshot and not encoded:
+            raise ControlError(
+                str(screenshot.get("code", "SCREENSHOT_INVALID")),
+                str(
+                    screenshot.get(
+                        "message",
+                        "Companion did not return the requested screenshot.",
+                    )
+                ),
+                screenshot,
+                exit_code=5,
+            )
+        raw_snapshot = dict(result)
+        raw_snapshot["screenshot"] = {
+            key: value for key, value in screenshot.items() if key != "png_base64"
+        }
+        raw_bytes = (
+            json.dumps(raw_snapshot, ensure_ascii=False, sort_keys=True).encode("utf-8")
+            + b"\n"
+        )
+        hierarchy_sha256 = hashlib.sha256(raw_bytes).hexdigest()
+        created_at = datetime.now(timezone.utc).isoformat()
         snapshot_id = str(result["snapshot_id"])
         directory = self._create_output_directory(output_directory, snapshot_id)
         raw_path = directory / "companion-snapshot.json"
-        raw_path.write_bytes(raw_json + b"\n")
+        raw_path.write_bytes(raw_bytes)
 
         screenshot_path: str | None = None
         screenshot_width: int | None = None
         screenshot_height: int | None = None
-        screenshot = result.get("screenshot") or {}
-        encoded = screenshot.get("png_base64")
         if encoded:
             try:
                 png = base64.b64decode(str(encoded), validate=True)
@@ -468,7 +491,7 @@ class CompanionObservationCapture:
     def _create_output_directory(self, requested: Path | None, snapshot_id: str) -> Path:
         directory = requested.expanduser() if requested else (
             self.artifact_root
-            / f"{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-{snapshot_id[:8]}"
+            / f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{snapshot_id[:8]}"
         )
         if directory.exists():
             raise ControlError(

@@ -43,7 +43,7 @@ Android 端：
 - 已启用 USB 调试或无线调试。
 - Companion 语义控制需要用户启用 **ADB Control Companion** Accessibility service。
 - Accessibility screenshot 需要 Android 11（API 30）或更新版本。
-- Root 完全可选；只有显式允许和探测时才会请求 Root Manager 授权。
+- Root 完全可选；普通 `root-status` 不启动 `su`，只有显式允许的类型化 Root 操作才可能请求 Root Manager 授权。
 
 ## 安装
 
@@ -172,8 +172,12 @@ assets/adb-control-companion.apk
 SHA-256：
 
 ```text
-4c629e8591e1148c6b433f6937606a776ee35e1782b36d4e58ca1f8eafe98cfd
+2e4a465ab0b8a0877d928b47376673c39cdbfcab36c3950344de8d6d2e31fbd8
 ```
+
+当前资产为 `0.2.2`（versionCode `4`）、protocol `1`、minSdk `26`、targetSdk `36` 的非 debuggable release APK；签名证书 SHA-256 为 `a07d5c8e7c5ebf59cc6c7f55e9de6148e261f026acd3e6d9b0f631e182b8a913`。源码和构建说明位于 [`../../android/adb-control-companion`](../../android/adb-control-companion)。
+
+`0.1.0` 资产使用 Android Debug 证书，不能直接覆盖安装当前 release signer。设备仍安装旧版时，`install-companion` 会以 `COMPANION_INSTALL_FAILED` 明确报告签名迁移；只有用户明确同意清除旧 Companion 数据和 Accessibility 配置后，才执行一次卸载并重新安装。
 
 安装 Skill 本身不会自动修改手机。只有用户明确要求 Companion setup 后，才执行：
 
@@ -201,7 +205,7 @@ python3 "$TOOL" --serial SERIAL --backend auto status
 
 | 参数 | 行为 |
 | --- | --- |
-| `--backend auto` | 默认。Companion 已配对且 Accessibility 可用时优先，否则在动作发送前使用 ADB。 |
+| `--backend auto` | 默认。直接尝试 Companion 实际动作；仅在请求发送前确认端点不可达时使用 ADB。 |
 | `--backend companion` | 必须使用 Companion；条件不满足时显式失败。 |
 | `--backend adb` | 强制纯 ADB，不调用 Companion GUI 后端。 |
 
@@ -228,8 +232,7 @@ python3 "$TOOL" --serial SERIAL tap-element \
 ```bash
 python3 "$TOOL" --serial SERIAL long-press-element \
   --observation OBSERVATION_JSON \
-  --index INDEX \
-  --duration-ms 800
+  --index INDEX
 ```
 
 节点不能跨后端或跨 Companion session 复用。页面内容变化、snapshot 超时、service 重启或设备身份变化后，需要重新执行 `observe`。
@@ -279,7 +282,7 @@ Root policy 默认是：
 python3 "$TOOL" --serial SERIAL root-status
 ```
 
-只有下面的显式命令才允许触发 Root Manager 授权：
+设置 `--root-policy allowed` 后，下面的显式类型化 Root 操作都可能启动 `su` 并触发 Root Manager 授权：
 
 ```bash
 python3 "$TOOL" \
@@ -287,6 +290,15 @@ python3 "$TOOL" \
   --root-policy allowed \
   root-status \
   --probe
+
+python3 "$TOOL" --serial SERIAL \
+  --root-policy allowed root-diagnostics
+
+python3 "$TOOL" --serial SERIAL \
+  --root-policy allowed root-force-stop --package PACKAGE
+
+python3 "$TOOL" --serial SERIAL \
+  --root-policy allowed root-enable-companion-accessibility
 ```
 
 Skill 仅暴露 `root-status`、`root-diagnostics`、`root-force-stop` 和 `root-enable-companion-accessibility` 等类型化操作，不提供任意 Root shell RPC。详细策略参见 [references/root-policy.md](references/root-policy.md)。
@@ -301,7 +313,7 @@ npx skills update adb-control-android
 
 - 所有设备动作绑定到显式 `SERIAL`。
 - 多设备场景不猜测目标。
-- Companion 安装、Accessibility 配置、Root 探测和 force-stop 必须由用户明确要求。
+- Companion 安装、Accessibility 配置和所有类型化 Root 操作必须由用户明确要求。
 - 旧 observation、跨 session 节点和身份变化后的节点默认 fail-closed。
 - `FLAG_SECURE`、SELinux 和 OEM Root Manager 限制不会因为 Accessibility 或 UID 0 自动消失。
 - 使用前应检查 `SKILL.md`、脚本以及 Companion APK 哈希；Agent Skills 运行时具有 Agent 可用的本地权限。

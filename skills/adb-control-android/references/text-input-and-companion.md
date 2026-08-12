@@ -13,7 +13,7 @@ Companion operates on the focused editable node or a node from a valid Companion
 5. move the cursor with `ACTION_SET_SELECTION`;
 6. refresh and verify readback.
 
-If cursor/selection is unavailable, it returns `TEXT_SELECTION_UNAVAILABLE` instead of guessing an append position.
+If cursor/selection or the original text is unavailable, including password fields with redacted text, it returns `TEXT_SELECTION_UNAVAILABLE` instead of guessing an append position. The same rule applies to `paste-text`.
 
 `replace-text` and `clear-text` perform atomic `ACTION_SET_TEXT` with exact readback. Password fields use bounded evidence because Android may hide their value.
 
@@ -47,6 +47,6 @@ ASCII letters, digits, spaces, and .,/ @ _ + - : = ! ?
 
 Spaces are encoded as `%s`. Each remote shell argument is quoted without using a host shell.
 
-ADB replacement requires readable UIAutomator text, verified clear, safe-ASCII input, and exact re-observation. Passwords and Window View Dump textless nodes cannot prove replacement unless the caller supplies a bounded delete count, and even then password readback may remain unknown.
+ADB replacement requires readable UIAutomator text, verified clear, safe-ASCII input, and exact re-observation. Password fields require a bounded delete count before deletion can be attempted, and their readback may remain unknown. Window View Dump textless nodes cannot prove clear or replacement.
 
 Pure ADB has no stable cross-version clipboard write contract; clipboard and Unicode paste require Companion.

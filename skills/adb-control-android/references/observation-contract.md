@@ -19,7 +19,7 @@ ADB observations persist hierarchy hashes and live-match nodes again before an e
 ```text
 service_session_id
 snapshot_id (observation_id)
-content_generation
+content_generation (per active window)
 expires_at
 window_id (inside the raw Companion snapshot)
 package
@@ -36,7 +36,7 @@ Before a node action, Companion verifies:
 2. request `service_session_id` equals the current service session;
 3. snapshot exists and has not expired;
 4. request generation equals snapshot generation;
-5. current window generation still equals snapshot generation;
+5. current target-window generation still equals snapshot generation;
 6. active package and window ID match;
 7. node path still resolves;
 8. node identity is unchanged;

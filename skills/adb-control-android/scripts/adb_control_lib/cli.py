@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 from pathlib import Path
@@ -11,7 +12,14 @@ from typing import Any, Sequence
 
 from .adb import AdbClient
 from .companion import CompanionClient
-from .controller import AndroidController, KEY_EVENT_NAMES
+from .controller import (
+    AndroidController,
+    DEFAULT_LONG_PRESS_DURATION_MS,
+    KEY_EVENT_NAMES,
+    MAX_CLIPBOARD_TEXT_CHARS,
+    MAX_INPUT_TEXT_CHARS,
+    MAX_REPLACE_TEXT_CHARS,
+)
 from .errors import ControlError
 
 
@@ -59,12 +67,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--root-policy",
-        choices=("disabled", "allowed", "required"),
+        choices=("disabled", "allowed"),
         default="disabled",
         help="Optional typed Root operation policy (default: disabled).",
     )
     parser.add_argument("--compact", action="store_true", help="Emit compact JSON.")
-    parser.add_argument("--version", action="version", version="adb-control-android 0.2.0")
+    parser.add_argument("--version", action="version", version="adb-control-android 0.2.2")
 
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("devices", help="List adb devices without selecting one.")
@@ -107,14 +115,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     long_press = commands.add_parser("long-press", help="Long-press an exact coordinate.")
     _add_point_arguments(long_press)
-    long_press.add_argument("--duration-ms", type=int, default=800)
+    long_press.add_argument(
+        "--duration-ms",
+        type=int,
+        default=DEFAULT_LONG_PRESS_DURATION_MS,
+    )
 
     long_element = commands.add_parser(
         "long-press-element",
         help="Execute a node long press through the observation's owning backend.",
     )
     _add_observed_node_arguments(long_element)
-    long_element.add_argument("--duration-ms", type=int, default=800)
 
     swipe = commands.add_parser("swipe", help="Swipe between two exact coordinates.")
     swipe.add_argument("--x1", type=int, required=True)
@@ -225,28 +236,35 @@ def main(argv: Sequence[str] | None = None) -> int:
     args: argparse.Namespace | None = None
     try:
         args = parser.parse_args(argv)
+        if not math.isfinite(args.timeout_seconds) or args.timeout_seconds <= 0:
+            raise ControlError(
+                "INVALID_ARGUMENT",
+                "timeout-seconds must be a positive finite number.",
+                {"timeout_seconds": args.timeout_seconds},
+                exit_code=2,
+            )
         if args.command == "capabilities":
             result = capabilities()
         else:
             adb = AdbClient(adb_path=args.adb, timeout_seconds=args.timeout_seconds)
-        if args.command == "devices":
-            result = {
-                "ok": True,
-                "tool": "devices",
-                "devices": [device.to_dict() for device in adb.list_devices()],
-            }
-        elif args.command != "capabilities":
-            serial = adb.resolve_serial(args.serial)
-            companion = CompanionClient(adb, serial, timeout_seconds=args.timeout_seconds)
-            controller = AndroidController(
-                adb,
-                serial,
-                args.artifacts_dir,
-                companion=companion,
-                backend_policy=args.backend,
-                root_policy=args.root_policy,
-            )
-            result = dispatch(controller, args)
+            if args.command == "devices":
+                result = {
+                    "ok": True,
+                    "tool": "devices",
+                    "devices": [device.to_dict() for device in adb.list_devices()],
+                }
+            else:
+                serial = adb.resolve_serial(args.serial)
+                companion = CompanionClient(adb, serial, timeout_seconds=args.timeout_seconds)
+                controller = AndroidController(
+                    adb,
+                    serial,
+                    args.artifacts_dir,
+                    companion=companion,
+                    backend_policy=args.backend,
+                    root_policy=args.root_policy,
+                )
+                result = dispatch(controller, args)
     except ControlError as failure:
         _print_json(failure.to_dict(), compact=bool(getattr(args, "compact", False)))
         return failure.exit_code
@@ -315,7 +333,7 @@ def dispatch(controller: AndroidController, args: argparse.Namespace) -> dict[st
             observation_path=args.observation,
         )
     if command == "long-press-element":
-        return controller.long_press_element(args.observation, args.index, args.duration_ms)
+        return controller.long_press_element(args.observation, args.index)
     if command == "swipe":
         return controller.swipe(
             x1=args.x1,
@@ -394,7 +412,7 @@ def capabilities() -> dict[str, Any]:
                 "status": "supported",
                 "backends": [
                     "companion_accessibility",
-                    "uiautomator_dump",
+                    "uiautomator",
                     "window_view_dump",
                 ],
                 "note": (
@@ -422,11 +440,11 @@ def capabilities() -> dict[str, Any]:
             "ascii_text": {
                 "status": "supported",
                 "backends": ["companion_accessibility", "adb_input_text"],
-                "maximum_chars": 1000,
+                "maximum_chars": MAX_INPUT_TEXT_CHARS,
             },
             "unicode_text": {
                 "status": "supported_with_companion",
-                "maximum_replace_chars": 4000,
+                "maximum_replace_chars": MAX_REPLACE_TEXT_CHARS,
                 "note": (
                     "Use an IME or Accessibility companion for Chinese, emoji, and atomic "
                     "replacement."
@@ -434,7 +452,7 @@ def capabilities() -> dict[str, Any]:
             },
             "clipboard_paste": {
                 "status": "supported_with_companion",
-                "maximum_chars": 20000,
+                "maximum_chars": MAX_CLIPBOARD_TEXT_CHARS,
                 "note": "Pure ADB remains unavailable as a reliable clipboard fallback.",
             },
             "root": {

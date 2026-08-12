@@ -5,10 +5,9 @@
 ```text
 disabled  Never start su; default.
 allowed   Explicit typed Root operations may start su.
-required  Same operation set, but any failure is surfaced as ROOT_UNAVAILABLE.
 ```
 
-A plain `root-status` is host-only policy inspection and starts no `su` process. `root-status --probe` is the explicit authorization boundary and may show a Root Manager dialog.
+A plain `root-status` is host-only policy inspection and starts no `su` process. `root-status --probe` and every other typed Root operation are explicit authorization boundaries and may show a Root Manager dialog.
 
 ## Typed operations
 
