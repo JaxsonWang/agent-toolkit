@@ -148,14 +148,14 @@ python3 "$TOOL" --serial SERIAL status
 观察当前界面：
 
 ```bash
-python3 "$TOOL" --serial SERIAL observe --max-nodes 120
+python3 "$TOOL" --serial SERIAL observe --max-nodes 500
 ```
 
 带截图观察：
 
 ```bash
 python3 "$TOOL" --serial SERIAL observe \
-  --max-nodes 120 \
+  --max-nodes 500 \
   --screenshot
 ```
 
@@ -210,7 +210,7 @@ python3 "$TOOL" --serial SERIAL --backend auto status
 先观察并保存返回的 observation 路径：
 
 ```bash
-python3 "$TOOL" --serial SERIAL observe --max-nodes 120
+python3 "$TOOL" --serial SERIAL observe --max-nodes 500
 ```
 
 点击节点：

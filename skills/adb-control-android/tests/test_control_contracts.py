@@ -807,6 +807,13 @@ class CompanionObservationTests(unittest.TestCase):
 
 
 class BackendRoutingTests(unittest.TestCase):
+    def test_observe_defaults_to_complete_supported_tree_limit(self) -> None:
+        args = cli_module.build_parser().parse_args(
+            ["--serial", "SERIAL", "observe"]
+        )
+
+        self.assertEqual(args.max_nodes, 500)
+
     def test_action_is_sent_without_hello_preflight(self) -> None:
         companion = Mock()
         companion.call.return_value = {"ok": True, "delivered": True}
@@ -1286,6 +1293,35 @@ class ObservationValidationTests(unittest.TestCase):
         self.assertEqual(result, (live, node))
         controller._validate_observation_context.assert_not_called()
         controller._validate_same_window.assert_called_once_with(stored, live)
+
+    def test_truncated_live_capture_does_not_execute_node_action(self) -> None:
+        node = make_node("dev.example:id/submit", 10, 20)
+        stored = make_observation([node])
+        live = replace(make_observation([node]), truncated=True)
+        controller = object.__new__(AndroidController)
+        controller.serial = "SERIAL"
+        controller.backend_policy = "adb"
+        controller.adb = Mock()
+        controller.capture = Mock()
+        controller.capture.capture.return_value = live
+
+        with (
+            patch(
+                "adb_control_lib.controller.Observation.load",
+                return_value=stored,
+            ),
+            self.assertRaises(ControlError) as failure,
+        ):
+            controller.tap_element(Path("observation.json"), 0)
+
+        self.assertEqual(failure.exception.code, "UI_TREE_TRUNCATED")
+        controller.capture.capture.assert_called_once_with(
+            "SERIAL",
+            include_screenshot=False,
+            max_nodes=500,
+            persist=False,
+        )
+        controller.adb.shell.assert_not_called()
 
     def test_required_root_policy_is_rejected(self) -> None:
         with self.assertRaises(ControlError) as failure:

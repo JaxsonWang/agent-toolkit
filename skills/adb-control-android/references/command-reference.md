@@ -41,7 +41,7 @@ python3 scripts/adb_control.py --serial SERIAL open-companion-settings
 
 ```bash
 python3 scripts/adb_control.py --serial SERIAL observe \
-  --max-nodes 120 \
+  --max-nodes 500 \
   --screenshot \
   --output NEW_DIRECTORY
 ```
@@ -104,7 +104,7 @@ python3 scripts/adb_control.py --serial SERIAL tap-element \
   --node-text Submit
 ```
 
-Provide exactly one of `--index` or a selector. Selector fields use exact matching and must resolve to one node; zero matches return `NODE_NOT_FOUND`, and multiple matches return `AMBIGUOUS_NODE` without executing an action. A truncated observation returns `UI_TREE_TRUNCATED` because it cannot prove selector uniqueness; use an explicit `--index` or capture a complete observation.
+Provide exactly one of `--index` or a selector. Selector fields use exact matching and must resolve to one node; zero matches return `NODE_NOT_FOUND`, and multiple matches return `AMBIGUOUS_NODE` without executing an action. A truncated stored observation returns `UI_TREE_TRUNCATED` because it cannot prove selector uniqueness; use an explicit `--index` or capture a complete observation. ADB still requires the live revalidation hierarchy to be complete before executing any indexed or selected node action.
 
 The observation backend owns the node reference. Cross-backend node execution returns `CROSS_BACKEND_NODE`.
 

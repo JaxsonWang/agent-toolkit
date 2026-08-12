@@ -60,7 +60,7 @@ ACTION_UNAVAILABLE
 
 After any of these, observe again or repair pairing/service state. Do not reuse the index.
 
-Host selectors are exact conjunctions of declared `resource_id`, `text`, `desc`, `class_name`, and `package_name` fields. They resolve to one index inside the persisted observation before the owning backend executes it. Zero matches return `NODE_NOT_FOUND`; multiple matches return `AMBIGUOUS_NODE` without choosing a candidate. A truncated tree returns `UI_TREE_TRUNCATED` instead of treating a partial match as uniquely resolved; an explicit index remains available for intentionally targeting a node from that observation.
+Host selectors are exact conjunctions of declared `resource_id`, `text`, `desc`, `class_name`, and `package_name` fields. They resolve to one index inside the persisted observation before the owning backend executes it. Zero matches return `NODE_NOT_FOUND`; multiple matches return `AMBIGUOUS_NODE` without choosing a candidate. A truncated stored tree returns `UI_TREE_TRUNCATED` instead of treating a partial match as uniquely resolved; an explicit index remains available for intentionally targeting a node from that observation. ADB live revalidation must still capture a complete tree before either form can execute.
 
 ## Cross-backend invariant
 
@@ -103,4 +103,5 @@ STALE_FOREGROUND
 STALE_NODE
 IDENTITY_CHANGED
 AMBIGUOUS_NODE
+UI_TREE_TRUNCATED
 ```

@@ -74,7 +74,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional typed Root operation policy (default: disabled).",
     )
     parser.add_argument("--compact", action="store_true", help="Emit compact JSON.")
-    parser.add_argument("--version", action="version", version="adb-control-android 0.3.1")
+    parser.add_argument("--version", action="version", version="adb-control-android 0.3.2")
 
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("devices", help="List adb devices without selecting one.")
@@ -100,7 +100,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Capture Companion/ADB hierarchy nodes and an optional PNG.",
     )
     observe.add_argument("--screenshot", action="store_true", help="Attach and persist a PNG.")
-    observe.add_argument("--max-nodes", type=int, default=120)
+    observe.add_argument("--max-nodes", type=int, default=500)
     observe.add_argument("--output", type=Path, help="New output directory; must not exist.")
 
     tap = commands.add_parser("tap", help="Tap an exact coordinate.")

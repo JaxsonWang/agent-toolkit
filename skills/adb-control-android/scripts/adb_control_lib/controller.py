@@ -1220,6 +1220,18 @@ class AndroidController:
             persist=False,
         )
         self._validate_same_window(stored, live)
+        if live.truncated:
+            raise ControlError(
+                "UI_TREE_TRUNCATED",
+                "The live UI tree is truncated, so node identity uniqueness "
+                "cannot be proven.",
+                {
+                    "observation_id": stored.observation_id,
+                    "live_observation_id": live.observation_id,
+                    "index": index,
+                },
+                exit_code=4,
+            )
         if target.identity_kind == "bounds" and stored.xml_sha256 != live.xml_sha256:
             raise ControlError(
                 "STALE_NODE",
