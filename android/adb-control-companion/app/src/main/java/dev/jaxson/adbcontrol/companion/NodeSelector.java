@@ -98,7 +98,7 @@ final class NodeSelector {
         }
     }
 
-    static boolean hasCompleteEvidence(JSONObject node, String condition, boolean treeTruncated) {
-        return !("absent".equals(condition) && node == null && treeTruncated);
+    static boolean hasCompleteEvidence(boolean treeTruncated) {
+        return !treeTruncated;
     }
 }

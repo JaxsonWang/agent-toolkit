@@ -169,7 +169,7 @@ Skill 已包含 Companion 运行时资产：
 assets/adb-control-companion.apk
 ```
 
-当前资产为 `0.3.0`（versionCode `5`）、protocol `2`、minSdk `26`、targetSdk `36` 的非 debuggable release APK。源码和构建说明位于 [`../../android/adb-control-companion`](../../android/adb-control-companion)。
+当前资产为 `0.3.1`（versionCode `6`）、protocol `2`、minSdk `26`、targetSdk `36` 的非 debuggable release APK。源码和构建说明位于 [`../../android/adb-control-companion`](../../android/adb-control-companion)。
 
 `0.1.0` 资产使用 Android Debug 证书，不能直接覆盖安装当前 release signer。设备仍安装旧版时，`install-companion` 会以 `COMPANION_INSTALL_FAILED` 明确报告签名迁移；只有用户明确同意清除旧 Companion 数据和 Accessibility 配置后，才执行一次卸载并重新安装。
 

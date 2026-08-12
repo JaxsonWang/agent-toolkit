@@ -19,6 +19,7 @@ from .controller import (
     MAX_CLIPBOARD_TEXT_CHARS,
     MAX_INPUT_TEXT_CHARS,
     MAX_REPLACE_TEXT_CHARS,
+    validate_observed_node_target,
 )
 from .errors import ControlError
 from .observation import NODE_WAIT_CONDITIONS, NodeSelector
@@ -73,7 +74,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional typed Root operation policy (default: disabled).",
     )
     parser.add_argument("--compact", action="store_true", help="Emit compact JSON.")
-    parser.add_argument("--version", action="version", version="adb-control-android 0.3.0")
+    parser.add_argument("--version", action="version", version="adb-control-android 0.3.1")
 
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("devices", help="List adb devices without selecting one.")
@@ -256,6 +257,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 {"timeout_seconds": args.timeout_seconds},
                 exit_code=2,
             )
+        node_selector = _validate_node_selector_arguments(args)
         if args.command == "capabilities":
             result = capabilities()
         else:
@@ -277,7 +279,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     backend_policy=args.backend,
                     root_policy=args.root_policy,
                 )
-                result = dispatch(controller, args)
+                result = dispatch(controller, args, node_selector)
     except ControlError as failure:
         _print_json(failure.to_dict(), compact=bool(getattr(args, "compact", False)))
         return failure.exit_code
@@ -301,7 +303,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0 if result.get("ok", False) else 5
 
 
-def dispatch(controller: AndroidController, args: argparse.Namespace) -> dict[str, Any]:
+def dispatch(
+    controller: AndroidController,
+    args: argparse.Namespace,
+    node_selector: NodeSelector | None,
+) -> dict[str, Any]:
     command = args.command
     if command == "status":
         return controller.status()
@@ -336,7 +342,7 @@ def dispatch(controller: AndroidController, args: argparse.Namespace) -> dict[st
             observation_path=args.observation,
         )
     if command == "tap-element":
-        return controller.tap_element(args.observation, args.index, _selector_from_args(args))
+        return controller.tap_element(args.observation, args.index, node_selector)
     if command == "long-press":
         return controller.long_press(
             x=args.x,
@@ -349,7 +355,7 @@ def dispatch(controller: AndroidController, args: argparse.Namespace) -> dict[st
         return controller.long_press_element(
             args.observation,
             args.index,
-            _selector_from_args(args),
+            node_selector,
         )
     if command == "swipe":
         return controller.swipe(
@@ -368,14 +374,14 @@ def dispatch(controller: AndroidController, args: argparse.Namespace) -> dict[st
             args.settle_ms,
             args.observation,
             args.index,
-            _selector_from_args(args),
+            node_selector,
         )
     if command == "input-text":
         return controller.input_text(
             args.text,
             args.observation,
             args.index,
-            _selector_from_args(args),
+            node_selector,
         )
     if command == "replace-text":
         return controller.replace_text(
@@ -384,7 +390,7 @@ def dispatch(controller: AndroidController, args: argparse.Namespace) -> dict[st
             settle_ms=args.settle_ms,
             observation_path=args.observation,
             index=args.index,
-            selector=_selector_from_args(args),
+            selector=node_selector,
         )
     if command == "clear-text":
         return controller.clear_text(
@@ -392,7 +398,7 @@ def dispatch(controller: AndroidController, args: argparse.Namespace) -> dict[st
             settle_ms=args.settle_ms,
             observation_path=args.observation,
             index=args.index,
-            selector=_selector_from_args(args),
+            selector=node_selector,
         )
     if command == "paste-text":
         return controller.paste_text(args.text)
@@ -418,14 +424,13 @@ def dispatch(controller: AndroidController, args: argparse.Namespace) -> dict[st
     if command == "wait-package":
         return controller.wait_package(args.package, args.timeout_ms)
     if command == "wait-node":
-        selector = _selector_from_args(args)
-        if selector is None:
+        if node_selector is None:
             raise ControlError(
                 "INVALID_SELECTOR",
                 "wait-node requires at least one selector field.",
                 exit_code=2,
             )
-        return controller.wait_node(selector, args.until, args.timeout_ms)
+        return controller.wait_node(node_selector, args.until, args.timeout_ms)
     if command == "root-status":
         return controller.root_status(probe=args.probe)
     if command == "root-diagnostics":
@@ -574,6 +579,31 @@ def _selector_from_args(args: argparse.Namespace) -> NodeSelector | None:
         "package_name": getattr(args, "node_package_name", None),
     }
     return NodeSelector(**values) if any(value is not None for value in values.values()) else None
+
+
+def _validate_node_selector_arguments(args: argparse.Namespace) -> NodeSelector | None:
+    commands = {
+        "tap-element",
+        "long-press-element",
+        "scroll",
+        "input-text",
+        "replace-text",
+        "clear-text",
+        "wait-node",
+    }
+    if args.command not in commands:
+        return None
+    selector = _selector_from_args(args)
+    if args.command == "wait-node":
+        if selector is None:
+            raise ControlError(
+                "INVALID_SELECTOR",
+                "wait-node requires at least one selector field.",
+                exit_code=2,
+            )
+        return selector
+    validate_observed_node_target(args.observation, args.index, selector)
+    return selector
 
 
 def _print_json(value: dict[str, Any], *, compact: bool) -> None:

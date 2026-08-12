@@ -1015,10 +1015,8 @@ class AndroidController:
                 )
             matched = matches[0] if matches else None
             condition_met = node_condition_met(matched, normalized)
-            absence_unproven = (
-                normalized == "absent" and condition_met and observation.truncated
-            )
-            if condition_met and not absence_unproven:
+            evidence_complete = not observation.truncated
+            if condition_met and evidence_complete:
                 return {
                     "ok": True,
                     "tool": "wait_node",
@@ -1040,9 +1038,9 @@ class AndroidController:
                     "serial": self.serial,
                     "code": "TIMEOUT",
                     "message": (
-                        "Timed out because the UI tree remained truncated; node absence "
-                        "was not proven."
-                        if absence_unproven
+                        "Timed out because the UI tree remained truncated; selector "
+                        "uniqueness and the node condition were not proven."
+                        if not evidence_complete
                         else "Timed out waiting for the selected node condition."
                     ),
                     "selector": selector.to_dict(),
@@ -1629,20 +1627,9 @@ class AndroidController:
         index: int | None,
         selector: NodeSelector | None,
     ) -> tuple[Observation | None, int | None]:
-        if observation_path is None:
-            if index is not None or selector is not None:
-                raise ControlError(
-                    "INCOMPLETE_NODE_TARGET",
-                    "Node index or selector requires --observation.",
-                    exit_code=2,
-                )
+        if not validate_observed_node_target(observation_path, index, selector):
             return None, None
-        if (index is None) == (selector is None):
-            raise ControlError(
-                "INVALID_NODE_TARGET",
-                "Provide exactly one of --index or a node selector with --observation.",
-                exit_code=2,
-            )
+        assert observation_path is not None
         observation = Observation.load(observation_path)
         self._validate_observation_policy(observation)
         if selector is not None:
@@ -1650,6 +1637,7 @@ class AndroidController:
         target = observation.node(index) if index is not None else select_unique_node(
             observation.nodes,
             selector,
+            tree_truncated=observation.truncated,
         )
         return observation, target.index
 
@@ -1775,6 +1763,28 @@ def _validate_selector_capabilities(
             {"backend": observation.backend, "fields": unavailable},
             exit_code=4,
         )
+
+
+def validate_observed_node_target(
+    observation_path: Path | None,
+    index: int | None,
+    selector: NodeSelector | None,
+) -> bool:
+    if observation_path is None:
+        if index is not None or selector is not None:
+            raise ControlError(
+                "INCOMPLETE_NODE_TARGET",
+                "Node index or selector requires --observation.",
+                exit_code=2,
+            )
+        return False
+    if (index is None) == (selector is None):
+        raise ControlError(
+            "INVALID_NODE_TARGET",
+            "Provide exactly one of --index or a node selector with --observation.",
+            exit_code=2,
+        )
+    return True
 
 
 def validate_screen_point(x: int, y: int, display: DisplayInfo) -> tuple[int, int]:

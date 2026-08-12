@@ -282,15 +282,13 @@ NODE_WAIT_CONDITIONS = {
 }
 
 
-def select_unique_node(nodes: Iterable[UiNode], selector: NodeSelector) -> UiNode:
+def select_unique_node(
+    nodes: Iterable[UiNode],
+    selector: NodeSelector,
+    *,
+    tree_truncated: bool,
+) -> UiNode:
     matches = [node for node in nodes if selector.matches(node)]
-    if not matches:
-        raise ControlError(
-            "NODE_NOT_FOUND",
-            "No observed node matches the selector.",
-            {"selector": selector.to_dict()},
-            exit_code=4,
-        )
     if len(matches) > 1:
         raise ControlError(
             "AMBIGUOUS_NODE",
@@ -300,6 +298,20 @@ def select_unique_node(nodes: Iterable[UiNode], selector: NodeSelector) -> UiNod
                 "match_count": len(matches),
                 "candidates": [node.to_dict() for node in matches[:10]],
             },
+            exit_code=4,
+        )
+    if tree_truncated:
+        raise ControlError(
+            "UI_TREE_TRUNCATED",
+            "The observation UI tree is truncated, so selector uniqueness cannot be proven.",
+            {"selector": selector.to_dict(), "match_count": len(matches)},
+            exit_code=4,
+        )
+    if not matches:
+        raise ControlError(
+            "NODE_NOT_FOUND",
+            "No observed node matches the selector.",
+            {"selector": selector.to_dict()},
             exit_code=4,
         )
     return matches[0]

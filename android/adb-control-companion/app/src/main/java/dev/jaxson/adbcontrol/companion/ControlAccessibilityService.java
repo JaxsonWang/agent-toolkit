@@ -486,8 +486,7 @@ public final class ControlAccessibilityService extends AccessibilityService {
                         .put("condition", condition)
                         .put("matched_node", matched);
             }
-            boolean evidenceComplete =
-                    NodeSelector.hasCompleteEvidence(matched, condition, snapshot.truncated);
+            boolean evidenceComplete = NodeSelector.hasCompleteEvidence(snapshot.truncated);
             if (conditionMet && evidenceComplete) {
                 return success("ACCESSIBILITY_EVENT_WAIT", true)
                         .put("selector", selector.toJson())
@@ -500,7 +499,7 @@ public final class ControlAccessibilityService extends AccessibilityService {
                 String message =
                         evidenceComplete
                                 ? "Timed out waiting for the selected node condition."
-                                : "Timed out because the UI tree remained truncated; node absence was not proven.";
+                                : "Timed out because the UI tree remained truncated; selector uniqueness and the node condition were not proven.";
                 return failure("TIMEOUT", message)
                         .put("selector", selector.toJson())
                         .put("condition", condition)

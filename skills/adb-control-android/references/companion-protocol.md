@@ -56,7 +56,7 @@ The APK UI can reset the paired host. Run `pair-companion` afterward.
   "result": {
     "ok": true,
     "protocol_version": 2,
-    "companion_version": "0.3.0",
+    "companion_version": "0.3.1",
     "service_session_id": "SESSION_ID",
     "capabilities": {
       "accessibility": true,

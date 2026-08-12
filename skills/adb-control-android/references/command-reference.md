@@ -104,7 +104,7 @@ python3 scripts/adb_control.py --serial SERIAL tap-element \
   --node-text Submit
 ```
 
-Provide exactly one of `--index` or a selector. Selector fields use exact matching and must resolve to one node; zero matches return `NODE_NOT_FOUND`, and multiple matches return `AMBIGUOUS_NODE` without executing an action.
+Provide exactly one of `--index` or a selector. Selector fields use exact matching and must resolve to one node; zero matches return `NODE_NOT_FOUND`, and multiple matches return `AMBIGUOUS_NODE` without executing an action. A truncated observation returns `UI_TREE_TRUNCATED` because it cannot prove selector uniqueness; use an explicit `--index` or capture a complete observation.
 
 The observation backend owns the node reference. Cross-backend node execution returns `CROSS_BACKEND_NODE`.
 
@@ -176,7 +176,7 @@ python3 scripts/adb_control.py --serial SERIAL wait-node \
 
 Text match modes: `contains`, `exact`, `prefix`, `regex`.
 
-`wait-node` selectors are exact and unique. Conditions are `present`, `absent`, `enabled`, `disabled`, `checked`, `unchecked`, `selected`, `unselected`, `focused`, and `unfocused`. `checked`/`unchecked` require a checkable node. A truncated hierarchy never proves `absent`; the existing bounded wait continues and returns `TIMEOUT` with `ui_tree_truncated: true` if no complete hierarchy is observed. Companion waits on Accessibility events; ADB uses bounded hierarchy polling.
+`wait-node` selectors are exact and unique. Conditions are `present`, `absent`, `enabled`, `disabled`, `checked`, `unchecked`, `selected`, `unselected`, `focused`, and `unfocused`. `checked`/`unchecked` require a checkable node. A truncated hierarchy cannot prove selector uniqueness or any selected-node condition; the existing bounded wait continues and returns `TIMEOUT` with `ui_tree_truncated: true` if no complete hierarchy is observed. Companion waits on Accessibility events; ADB uses bounded hierarchy polling.
 
 ## Typed Root operations
 

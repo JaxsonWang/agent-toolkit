@@ -157,17 +157,38 @@ class NodeSelectorTests(unittest.TestCase):
         matched = select_unique_node(
             [first, second],
             NodeSelector(resource_id="dev.example:id/second", text="Submit"),
+            tree_truncated=False,
         )
 
         self.assertEqual(matched.index, 1)
 
         with self.assertRaises(ControlError) as ambiguous:
-            select_unique_node([first, second], NodeSelector(text="Submit"))
+            select_unique_node(
+                [first, second],
+                NodeSelector(text="Submit"),
+                tree_truncated=False,
+            )
         self.assertEqual(ambiguous.exception.code, "AMBIGUOUS_NODE")
 
         with self.assertRaises(ControlError) as missing:
-            select_unique_node([first, second], NodeSelector(text="Missing"))
+            select_unique_node(
+                [first, second],
+                NodeSelector(text="Missing"),
+                tree_truncated=False,
+            )
         self.assertEqual(missing.exception.code, "NODE_NOT_FOUND")
+
+    def test_truncated_tree_cannot_prove_selector_uniqueness(self) -> None:
+        node = make_node("dev.example:id/submit", 10, 20)
+
+        with self.assertRaises(ControlError) as failure:
+            select_unique_node(
+                [node],
+                NodeSelector(resource_id="dev.example:id/submit"),
+                tree_truncated=True,
+            )
+
+        self.assertEqual(failure.exception.code, "UI_TREE_TRUNCATED")
 
     def test_checked_condition_requires_a_checkable_node(self) -> None:
         regular = make_node("dev.example:id/label", 10, 20)
@@ -205,6 +226,32 @@ class NodeSelectorTests(unittest.TestCase):
         self.assertEqual(result["index"], 1)
         load.assert_called_once_with(Path("observation.json"))
         controller._validated_live_node.assert_called_once_with(stored, 1)
+
+    def test_selector_does_not_execute_from_a_truncated_observation(self) -> None:
+        node = make_node("dev.example:id/submit", 10, 20)
+        stored = replace(make_observation([node]), truncated=True)
+        controller = object.__new__(AndroidController)
+        controller.serial = "SERIAL"
+        controller.backend_policy = "adb"
+        controller.adb = Mock()
+        controller._validated_live_node = Mock()
+
+        with (
+            patch(
+                "adb_control_lib.controller.Observation.load",
+                return_value=stored,
+            ),
+            self.assertRaises(ControlError) as failure,
+        ):
+            controller.tap_element(
+                Path("observation.json"),
+                None,
+                NodeSelector(resource_id="dev.example:id/submit"),
+            )
+
+        self.assertEqual(failure.exception.code, "UI_TREE_TRUNCATED")
+        controller._validated_live_node.assert_not_called()
+        controller.adb.shell.assert_not_called()
 
     def test_index_and_selector_are_mutually_exclusive_before_observation_read(self) -> None:
         controller = object.__new__(AndroidController)
@@ -260,6 +307,29 @@ class NodeSelectorTests(unittest.TestCase):
             result = controller.wait_node(
                 NodeSelector(resource_id="dev.example:id/missing"),
                 "absent",
+                500,
+            )
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["attempts"], 2)
+
+    def test_wait_node_requires_complete_tree_for_a_positive_match(self) -> None:
+        node = make_node("dev.example:id/submit", 10, 20)
+        truncated = replace(make_observation([node]), truncated=True)
+        complete = make_observation([node])
+        controller = object.__new__(AndroidController)
+        controller.serial = "SERIAL"
+        controller.capture = Mock()
+        controller.capture.capture.side_effect = [truncated, complete]
+        controller._try_companion_action = Mock(return_value=None)
+
+        with (
+            patch("adb_control_lib.controller.time.monotonic", side_effect=[0.0, 0.1]),
+            patch("adb_control_lib.controller.time.sleep", return_value=None),
+        ):
+            result = controller.wait_node(
+                NodeSelector(resource_id="dev.example:id/submit"),
+                "present",
                 500,
             )
 
@@ -1036,6 +1106,38 @@ class BackendRoutingTests(unittest.TestCase):
                 exit_code = cli_module.main(
                     ["--timeout-seconds", value, "devices"]
                 )
+
+            self.assertEqual(exit_code, 2)
+            adb_client.assert_not_called()
+
+    def test_invalid_node_target_fails_before_adb_client_creation(self) -> None:
+        cases = (
+            ["wait-node"],
+            ["tap-element", "--observation", "observation.json"],
+            [
+                "input-text",
+                "--text",
+                "value",
+                "--node-resource-id",
+                "dev.example:id/input",
+            ],
+            [
+                "tap-element",
+                "--observation",
+                "observation.json",
+                "--index",
+                "0",
+                "--node-resource-id",
+                "dev.example:id/submit",
+            ],
+        )
+        for argv in cases:
+            with (
+                self.subTest(argv=argv),
+                patch("adb_control_lib.cli.AdbClient") as adb_client,
+                patch("adb_control_lib.cli._print_json"),
+            ):
+                exit_code = cli_module.main(argv)
 
             self.assertEqual(exit_code, 2)
             adb_client.assert_not_called()

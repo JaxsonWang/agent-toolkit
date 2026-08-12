@@ -42,10 +42,9 @@ public final class NodeSelectorTest {
     }
 
     @Test
-    public void truncatedTreeCannotProveNodeAbsence() {
-        assertFalse(NodeSelector.hasCompleteEvidence(null, "absent", true));
-        assertTrue(NodeSelector.hasCompleteEvidence(null, "absent", false));
-        assertTrue(NodeSelector.hasCompleteEvidence(null, "present", true));
+    public void truncatedTreeCannotProveSelectorEvidence() {
+        assertFalse(NodeSelector.hasCompleteEvidence(true));
+        assertTrue(NodeSelector.hasCompleteEvidence(false));
     }
 
     private static JSONObject node(
