@@ -8,6 +8,39 @@ source: https://gitcode.com/openharmony-sig/deveco-code/tree/develop/packages/op
 
 这个目录是 MCP Server 源码，不是 Agent Skill，因此不使用 `npx skills add`。克隆仓库后需要安装依赖、构建 `dist/`，再将 STDIO 启动命令注册到 MCP Client。
 
+## 推荐配套 Skills
+
+建议将本 MCP 与仓库中的 4 个 DevEco/HarmonyOS Skills 一起使用：
+
+| Skill | 职责 |
+| --- | --- |
+| [`arkts-grammar-standards`](../../skills/arkts-grammar-standards/SKILL.md) | ArkTS/ArkUI 生成约束、SDK 签名速查、跨文件类型与 UI 结构规则 |
+| [`arkts-error-fixes`](../../skills/arkts-error-fixes/SKILL.md) | 编译诊断分类、常见类型错误修复库和 `.ets` 正反例集合 |
+| [`arkts-runtime-fix`](../../skills/arkts-runtime-fix/SKILL.md) | JSCrash/faultlogger/hilog 证据采集、解析和最小根因修复流程 |
+| [`deveco-create-project`](../../skills/deveco-create-project/SKILL.md) | 自包含 HarmonyOS 工程模板、SDK 自动检测和工程完整性校验 |
+
+MCP 是**执行层**，负责真实的项目 cwd、ArkTS 检查、构建、运行、设备日志、UI 验证和知识搜索；Skills 是**知识与工作流层**，负责触发条件、生成约束、错误库、崩溃诊断流程、references、assets 和私有脚本。只配置 MCP 仍可直接调用全部工具，但配合 Skills 才能覆盖“生成前约束 → 真实诊断 → 修复 → 构建 → 运行/UI 验收”的完整链路。
+
+一次安装全部 4 个 Skills 到 Codex 用户目录：
+
+```bash
+for skill in \
+  arkts-grammar-standards \
+  arkts-error-fixes \
+  arkts-runtime-fix \
+  deveco-create-project
+do
+  npx skills add JaxsonWang/agent-toolkit \
+    --skill "$skill" \
+    --agent codex \
+    --global \
+    --copy \
+    -y
+done
+```
+
+Skill 安装不会安装、构建或注册本 MCP；MCP 配置也不会自动安装 Skills。完成两部分后需要重启 Codex / Claude，让新的 Skill 和 MCP 进程同时生效。
+
 ## 工具列表
 
 - `deveco_auth_login` / `deveco_auth_status` / `deveco_auth_logout`：登录华为 DevEco 账号，并将本地 token 加密保存，用于内置 UI 验证模型和知识搜索。
