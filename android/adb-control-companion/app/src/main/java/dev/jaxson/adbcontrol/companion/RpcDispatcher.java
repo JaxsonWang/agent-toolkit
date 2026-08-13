@@ -155,7 +155,8 @@ final class RpcDispatcher {
                                 .put("screenshot", accessibility && Build.VERSION.SDK_INT >= 30)
                                 .put("clipboard", accessibility)
                                 .put("ime", false)
-                                .put("root", false));
+                                .put("root", false)
+                                .put("root_supported", true));
     }
 
     private static NodeRequest nodeRequest(JSONObject params) {

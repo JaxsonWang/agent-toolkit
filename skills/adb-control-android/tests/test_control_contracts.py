@@ -1401,6 +1401,40 @@ class BackendRoutingTests(unittest.TestCase):
         self.assertTrue(status.compatible)
         self.assertEqual(status.hello["code"], "PAIRING_REQUIRED")
 
+    def test_companion_status_probes_reachability_without_accessibility(self) -> None:
+        client = CompanionClient(Mock(), "SERIAL")
+        client._package_installed = Mock(return_value=True)
+        client._accessibility_enabled = Mock(return_value=False)
+        client.call = Mock(
+            return_value={
+                "ok": True,
+                "protocol_version": 2,
+                "capabilities": {"root_supported": True},
+            }
+        )
+
+        status = client.status()
+
+        self.assertFalse(status.accessibility_enabled)
+        self.assertTrue(status.reachable)
+        self.assertTrue(status.compatible)
+        self.assertTrue(status.hello["capabilities"]["root_supported"])
+
+    def test_accessibility_status_accepts_full_and_short_component_names(self) -> None:
+        values = (
+            "dev.jaxson.adbcontrol.companion/"
+            "dev.jaxson.adbcontrol.companion.ControlAccessibilityService",
+            "dev.jaxson.adbcontrol.companion/.ControlAccessibilityService:"
+            "com.omarea.vtools/.AccessibilitySceneMode",
+        )
+        for value in values:
+            with self.subTest(value=value):
+                adb = Mock()
+                adb.shell.return_value = AdbResult(0, f"{value}\n".encode(), b"")
+                client = CompanionClient(adb, "SERIAL")
+
+                self.assertTrue(client._accessibility_enabled())
+
     def test_companion_status_reports_protocol_mismatch_without_hiding_reachability(self) -> None:
         client = CompanionClient(Mock(), "SERIAL")
         client._package_installed = Mock(return_value=True)

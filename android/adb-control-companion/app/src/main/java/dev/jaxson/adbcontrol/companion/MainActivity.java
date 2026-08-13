@@ -12,9 +12,16 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import java.util.function.Supplier;
+import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
+    private final RootProvider rootProvider = new RootProvider();
     private TextView status;
+    private TextView rootStatus;
+    private Button checkRootButton;
+    private Button rootDiagnosticsButton;
+    private Button rootEnableAccessibilityButton;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -60,6 +67,41 @@ public final class MainActivity extends Activity {
         statusParams.setMargins(0, 0, 0, dp(18));
         content.addView(status, statusParams);
 
+        TextView rootTitle = new TextView(this);
+        rootTitle.setText(R.string.root_title);
+        rootTitle.setTextColor(Color.rgb(24, 31, 46));
+        rootTitle.setTextSize(20);
+        rootTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout.LayoutParams rootTitleParams = matchWrap();
+        rootTitleParams.setMargins(0, dp(8), 0, dp(10));
+        content.addView(rootTitle, rootTitleParams);
+
+        rootStatus = new TextView(this);
+        rootStatus.setText(R.string.root_not_checked);
+        rootStatus.setTextColor(Color.rgb(24, 31, 46));
+        rootStatus.setTextSize(16);
+        rootStatus.setPadding(dp(16), dp(16), dp(16), dp(16));
+        rootStatus.setBackgroundColor(Color.WHITE);
+        LinearLayout.LayoutParams rootStatusParams = matchWrap();
+        rootStatusParams.setMargins(0, 0, 0, dp(18));
+        content.addView(rootStatus, rootStatusParams);
+
+        checkRootButton =
+                button(
+                        R.string.check_root_access,
+                        () -> runRootOperation(rootProvider::probe));
+        rootDiagnosticsButton =
+                button(
+                        R.string.run_root_diagnostics,
+                        () -> runRootOperation(rootProvider::diagnostics));
+        rootEnableAccessibilityButton =
+                button(
+                        R.string.enable_accessibility_with_root,
+                        () -> runRootOperation(rootProvider::enableAccessibility));
+        content.addView(checkRootButton);
+        content.addView(rootDiagnosticsButton);
+        content.addView(rootEnableAccessibilityButton);
+
         content.addView(
                 button(
                         R.string.open_accessibility_settings,
@@ -95,6 +137,57 @@ public final class MainActivity extends Activity {
         params.setMargins(0, 0, 0, dp(10));
         button.setLayoutParams(params);
         return button;
+    }
+
+    private void runRootOperation(Supplier<JSONObject> operation) {
+        setRootControlsEnabled(false);
+        rootStatus.setText(R.string.root_checking);
+        new Thread(
+                        () -> {
+                            JSONObject result = operation.get();
+                            runOnUiThread(
+                                    () -> {
+                                        rootStatus.setText(formatRootResult(result));
+                                        setRootControlsEnabled(true);
+                                        refreshStatus();
+                                    });
+                        },
+                        "companion-root-operation")
+                .start();
+    }
+
+    private String formatRootResult(JSONObject result) {
+        boolean available = result.optBoolean("available", result.optBoolean("uid_zero"));
+        StringBuilder text =
+                new StringBuilder(
+                        getString(
+                                available
+                                        ? R.string.root_available
+                                        : R.string.root_unavailable));
+        if (result.optBoolean("ok")
+                && "enable_companion_accessibility".equals(result.optString("operation"))) {
+            return text.append('\n')
+                    .append(getString(R.string.root_accessibility_enabled))
+                    .toString();
+        }
+        String evidence = result.optString("identity");
+        if (evidence.isEmpty()) {
+            evidence = result.optString("output");
+        }
+        if (!evidence.isEmpty()) {
+            text.append('\n').append(evidence.trim());
+        }
+        String message = result.optString("message");
+        if (!result.optBoolean("ok") && !message.isEmpty()) {
+            text.append('\n').append(message);
+        }
+        return text.toString();
+    }
+
+    private void setRootControlsEnabled(boolean enabled) {
+        checkRootButton.setEnabled(enabled);
+        rootDiagnosticsButton.setEnabled(enabled);
+        rootEnableAccessibilityButton.setEnabled(enabled);
     }
 
     private void refreshStatus() {

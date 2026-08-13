@@ -74,7 +74,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional typed Root operation policy (default: disabled).",
     )
     parser.add_argument("--compact", action="store_true", help="Emit compact JSON.")
-    parser.add_argument("--version", action="version", version="adb-control-android 0.3.3")
+    parser.add_argument("--version", action="version", version="adb-control-android 0.3.4")
 
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("devices", help="List adb devices without selecting one.")

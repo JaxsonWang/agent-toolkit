@@ -2,6 +2,8 @@
 
 `skills/adb-control-android/assets/adb-control-companion.apk` 的可审计源码工程。当前 RPC protocol 为 `2`，仅监听 Android `localabstract` socket；Host token 只能通过 shell/root UID 调用的 pairing Provider 写入。行为契约不兼容时必须升级 protocol，旧 Host/APK 组合会在动作分发前显式失败。
 
+主界面的 Root 增强只包含显式检测、固定诊断和启用 Companion Accessibility。打开应用不会自动启动 `su`，任意 Root shell 也不属于 APK 或 Host 协议。
+
 ## Build
 
 Release 构建只读取项目根目录下的 `keystore.properties`：

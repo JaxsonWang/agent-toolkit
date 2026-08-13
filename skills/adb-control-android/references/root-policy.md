@@ -9,6 +9,8 @@ allowed   Explicit typed Root operations may start su.
 
 A plain `root-status` is host-only policy inspection and starts no `su` process. `root-status --probe` and every other typed Root operation are explicit authorization boundaries and may show a Root Manager dialog.
 
+The Companion APK exposes the same explicit probe, bounded diagnostics, and Accessibility enablement on its main screen. Opening the APK never starts `su`.
+
 ## Typed operations
 
 ```text

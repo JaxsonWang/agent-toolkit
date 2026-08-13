@@ -56,7 +56,7 @@ The APK UI can reset the paired host. Run `pair-companion` afterward.
   "result": {
     "ok": true,
     "protocol_version": 2,
-    "companion_version": "0.3.1",
+    "companion_version": "0.3.2",
     "service_session_id": "SESSION_ID",
     "capabilities": {
       "accessibility": true,
@@ -64,13 +64,16 @@ The APK UI can reset the paired host. Run `pair-companion` afterward.
       "screenshot": true,
       "clipboard": true,
       "ime": false,
-      "root": false
+      "root": false,
+      "root_supported": true
     }
   }
 }
 ```
 
 `root` remains false in normal capability discovery because no automatic `su` probe occurs.
+`root_supported` reports that the APK exposes the fixed typed Root operations documented in
+[root-policy.md](root-policy.md).
 
 Protocol versions are exact action contracts. A Host using protocol `2` receives `PROTOCOL_MISMATCH` from a protocol `1` APK before authentication or action dispatch. Because the endpoint returned a response, Host does not repeat the operation through ADB.
 

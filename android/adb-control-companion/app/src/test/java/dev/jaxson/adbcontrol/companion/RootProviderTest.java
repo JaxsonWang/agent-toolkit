@@ -21,4 +21,18 @@ public final class RootProviderTest {
         assertFalse(RootProvider.commandSucceeded(1, false, "uid=0(root) gid=0(root)"));
         assertFalse(RootProvider.commandSucceeded(0, true, "uid=0(root) gid=0(root)"));
     }
+
+    @Test
+    public void accessibilityCommandRecognizesFullAndShortComponentNames() {
+        String command = RootProvider.enableAccessibilityCommand();
+
+        assertTrue(
+                command.contains(
+                        "dev.jaxson.adbcontrol.companion/"
+                                + "dev.jaxson.adbcontrol.companion.ControlAccessibilityService"));
+        assertTrue(
+                command.contains(
+                        "dev.jaxson.adbcontrol.companion/.ControlAccessibilityService"));
+        assertTrue(command.contains("settings put secure accessibility_enabled 1"));
+    }
 }

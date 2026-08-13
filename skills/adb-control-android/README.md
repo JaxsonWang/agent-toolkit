@@ -169,7 +169,7 @@ Skill 已包含 Companion 运行时资产：
 assets/adb-control-companion.apk
 ```
 
-当前资产为 `0.3.1`（versionCode `6`）、protocol `2`、minSdk `26`、targetSdk `36` 的非 debuggable release APK。源码和构建说明位于 [`../../android/adb-control-companion`](../../android/adb-control-companion)。
+当前资产为 `0.3.2`（versionCode `7`）、protocol `2`、minSdk `26`、targetSdk `36` 的非 debuggable release APK。源码和构建说明位于 [`../../android/adb-control-companion`](../../android/adb-control-companion)。
 
 `0.1.0` 资产使用 Android Debug 证书，不能直接覆盖安装当前 release signer。设备仍安装旧版时，`install-companion` 会以 `COMPANION_INSTALL_FAILED` 明确报告签名迁移；只有用户明确同意清除旧 Companion 数据和 Accessibility 配置后，才执行一次卸载并重新安装。
 
@@ -312,6 +312,8 @@ python3 "$TOOL" --serial SERIAL \
 ```
 
 Skill 仅暴露 `root-status`、`root-diagnostics`、`root-force-stop` 和 `root-enable-companion-accessibility` 等类型化操作，不提供任意 Root shell RPC。详细策略参见 [references/root-policy.md](references/root-policy.md)。
+
+Companion 主界面同时提供显式 Root 检测、固定诊断和 Root 启用 Accessibility。打开 APK 或刷新普通状态不会自动启动 `su`。
 
 ## 更新
 

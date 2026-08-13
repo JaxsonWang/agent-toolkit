@@ -12,6 +12,8 @@ final class RootProvider {
     private static final String ACCESSIBILITY_COMPONENT =
             "dev.jaxson.adbcontrol.companion/"
                     + "dev.jaxson.adbcontrol.companion.ControlAccessibilityService";
+    private static final String SHORT_ACCESSIBILITY_COMPONENT =
+            "dev.jaxson.adbcontrol.companion/.ControlAccessibilityService";
     private static final int MAX_OUTPUT_BYTES = 64 * 1024;
     private static final Pattern PACKAGE_NAME = Pattern.compile("[A-Za-z0-9_.]+");
 
@@ -56,13 +58,21 @@ final class RootProvider {
     }
 
     JSONObject enableAccessibility() {
-        String command =
-                "current=$(settings get secure enabled_accessibility_services); "
-                        + "case \"$current\" in "
-                        + "*\""
+        return resultJson(runRoot(withIdentity(enableAccessibilityCommand())))
+                .put("operation", "enable_companion_accessibility")
+                .put("component", ACCESSIBILITY_COMPONENT)
+                .put("rollback", "Restore the previous enabled_accessibility_services value.");
+    }
+
+    static String enableAccessibilityCommand() {
+        return "current=$(settings get secure enabled_accessibility_services); "
+                        + "case \":$current:\" in "
+                        + "*\":"
                         + ACCESSIBILITY_COMPONENT
-                        + "\"*) next=\"$current\" ;; "
-                        + "null|\"\") next=\""
+                        + ":\"*|*\":"
+                        + SHORT_ACCESSIBILITY_COMPONENT
+                        + ":\"*) next=\"$current\" ;; "
+                        + "\":null:\"|\"::\") next=\""
                         + ACCESSIBILITY_COMPONENT
                         + "\" ;; "
                         + "*) next=\"$current:"
@@ -71,10 +81,6 @@ final class RootProvider {
                         + "settings put secure enabled_accessibility_services \"$next\" && "
                         + "settings put secure accessibility_enabled 1 && "
                         + "printf 'previous=%s\\ncurrent=%s\\n' \"$current\" \"$next\"";
-        return resultJson(runRoot(withIdentity(command)))
-                .put("operation", "enable_companion_accessibility")
-                .put("component", ACCESSIBILITY_COMPONENT)
-                .put("rollback", "Restore the previous enabled_accessibility_services value.");
     }
 
     private JsonObject resultJson(CommandResult result) {

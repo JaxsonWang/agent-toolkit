@@ -31,6 +31,9 @@ ACCESSIBILITY_COMPONENT = (
     f"{COMPANION_PACKAGE}/"
     "dev.jaxson.adbcontrol.companion.ControlAccessibilityService"
 )
+SHORT_ACCESSIBILITY_COMPONENT = (
+    f"{COMPANION_PACKAGE}/.ControlAccessibilityService"
+)
 PAIRING_URI = f"content://{COMPANION_PACKAGE}.pairing"
 ABSTRACT_SOCKET = "adb-control-companion-v1"
 MAX_RESPONSE_BYTES = 32 * 1024 * 1024
@@ -129,8 +132,6 @@ class CompanionClient:
         if not installed:
             return CompanionStatus(False, False, False)
         enabled = self._accessibility_enabled()
-        if not enabled:
-            return CompanionStatus(True, False, False)
         try:
             hello = self.call("hello", {})
         except CompanionUnavailable as failure:
@@ -399,7 +400,10 @@ class CompanionClient:
             timeout_seconds=10,
             check=False,
         )
-        return ACCESSIBILITY_COMPONENT in result.text
+        enabled = {component.strip() for component in result.text.split(":")}
+        return bool(
+            enabled & {ACCESSIBILITY_COMPONENT, SHORT_ACCESSIBILITY_COMPONENT}
+        )
 
 
 class CompanionObservationCapture:

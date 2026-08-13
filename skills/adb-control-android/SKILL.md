@@ -52,6 +52,8 @@ python3 "$SKILL_ROOT/scripts/adb_control.py" \
 
 Only use typed Root commands: `root-status`, `root-diagnostics`, `root-force-stop`, and `root-enable-companion-accessibility`. Never add or invoke an arbitrary model-facing Root shell command. Treat UID 0 and SELinux context as separate evidence. Read [references/root-policy.md](references/root-policy.md).
 
+The APK main screen exposes the same explicit Root probe, bounded diagnostics, and Companion Accessibility enablement. Opening the APK never starts `su`; operate those buttons only when the Root action is explicit.
+
 ## Guardrails
 
 - Treat `SERIAL`, observation path, index, package, component, URI, coordinates, text, APK path, backend policy, and Root policy as explicit inputs.
