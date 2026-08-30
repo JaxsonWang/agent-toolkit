@@ -29,7 +29,7 @@ HarmonyOS 开发建议同时配置以下两层：
 
 推荐顺序：
 
-1. 安装上面的 4 个 Skills。
+1. 安装上面的 DevEco/HarmonyOS Skills。
 2. 安装、构建并登录 `deveco-harmony-mcp-server`。
 3. 在目标 HarmonyOS 项目中注册 MCP，并把项目根目录设为 `cwd`。
 4. 重启 Codex / Claude，使 Skills 和 MCP 进程同时生效。

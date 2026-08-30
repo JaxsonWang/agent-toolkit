@@ -33,7 +33,7 @@ struct InterfaceMethodSignatureError {
       Text(`Window: ${this.windowWidth} x ${this.windowHeight}`)
         .fontSize(20)
         .margin({ bottom: 20 })
-
+      
       Button('Update Info')
         .onClick(() => {
           windowUtilDensityExample.updateWindowInfo();

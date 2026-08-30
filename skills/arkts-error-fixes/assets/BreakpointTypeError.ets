@@ -10,11 +10,11 @@ struct BreakpointTypeError {
 
   aboutToAppear() {
     const mediaQuery = this.getUIContext().getMediaQuery();
-
+    
     this.smListener = mediaQuery.matchMediaSync('(0vp<=width<600vp)');
     this.mdListener = mediaQuery.matchMediaSync('(600vp<=width<840vp)');
     this.lgListener = mediaQuery.matchMediaSync('(840vp<=width)');
-
+    
     const smCallback = (result: mediaquery.MediaQueryResult): void => {
       if (result.matches) {
         this.currentBreakpoint = 'sm';
@@ -30,7 +30,7 @@ struct BreakpointTypeError {
         this.currentBreakpoint = 'lg';
       }
     };
-
+    
     if (this.smListener) {
       this.smListener.on('change', smCallback);
     }
@@ -60,7 +60,7 @@ struct BreakpointTypeError {
         .fontSize(20)
         .fontWeight(FontWeight.Bold)
         .margin({ bottom: 16 })
-
+      
       Text(`当前断点: ${this.currentBreakpoint}`)
         .fontSize(16)
         .fontColor('#333333')

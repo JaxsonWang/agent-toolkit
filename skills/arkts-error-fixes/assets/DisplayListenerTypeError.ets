@@ -3,15 +3,10 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 
 /**
  * ❌ 错误示例：在 Display 对象上调用 on/off 方法
- *
+ * 
  * 错误原因：display.on() 和 display.off() 是 display 模块的方法，
  * 不是 Display 对象实例的方法
  */
-/**
- * Positive/negative reference collection with multiple alternatives.
- * Copy only the relevant snippet; this file is not a standalone page.
- */
-
 @Entry
 @Component
 struct DisplayListenerTypeError {

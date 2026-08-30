@@ -23,7 +23,7 @@ struct ResourceConversionError {
       this.displayText = manager.getString(resourceId);
       hilog.info(DOMAIN, TAG, 'String resource loaded: %{public}s', this.displayText);
     } catch (err) {
-      hilog.error(DOMAIN, TAG, 'Failed to load string resource: %{public}s',
+      hilog.error(DOMAIN, TAG, 'Failed to load string resource: %{public}s', 
         JSON.stringify(err));
       this.displayText = '加载失败';
     }
@@ -42,7 +42,7 @@ struct ResourceConversionError {
       this.fontSize = manager.getNumber(resourceId);
       hilog.info(DOMAIN, TAG, 'Number resource loaded: %{public}d', this.fontSize);
     } catch (err) {
-      hilog.error(DOMAIN, TAG, 'Failed to load number resource: %{public}s',
+      hilog.error(DOMAIN, TAG, 'Failed to load number resource: %{public}s', 
         JSON.stringify(err));
       this.fontSize = 16;
     }

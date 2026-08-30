@@ -54,7 +54,7 @@ export function registerArktsCheckTool(server: McpServer): void {
           }),
         );
 
-        const out = await runCommand([node, script, "--project", projectRoot, "--files", ...normalizedFiles], {
+        const out = await runCommand([node, script, "--project", projectRoot, "--deveco-home", home, "--files", ...normalizedFiles], {
           cwd: projectRoot,
           timeoutMs: 120_000,
           env: { ...process.env, DEVECO_HOME: home },

@@ -14,7 +14,7 @@ struct ObjectSpreadError {
       Text(`Width: ${this.config.width}, Height: ${this.config.height}`)
         .fontSize(20)
         .margin({ bottom: 20 })
-
+      
       Button('Update Config')
         .onClick(() => {
           const newConfig: Config = {

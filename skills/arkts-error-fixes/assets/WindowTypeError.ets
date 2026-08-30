@@ -9,16 +9,16 @@ struct WindowTypeError {
   aboutToAppear() {
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-
+      
       window.getLastWindow(context, (err, win) => {
         if (err.code !== 0) {
           console.error('Failed to get window:', err);
           return;
         }
-
+        
         const properties = win.getWindowProperties();
         this.windowWidth = properties.windowRect.width;
-
+        
         win.on('windowSizeChange', (size: window.Size) => {
           this.windowWidth = size.width;
         });

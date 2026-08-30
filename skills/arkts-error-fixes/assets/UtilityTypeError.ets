@@ -1,11 +1,6 @@
 /**
- * Positive/negative reference collection with multiple alternatives.
- * Copy only the relevant snippet; this file is not a standalone page.
- */
-
-/**
  * ❌ 错误示例：使用 Parameters 工具类型
- *
+ * 
  * 错误原因：ArkTS 不支持 TypeScript 的 Parameters 工具类型
  * 错误信息：Some of utility types are not supported (arkts-no-utility-types)
  */

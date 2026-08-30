@@ -7,11 +7,13 @@ const fs = require('fs');
 // --- Argument parsing ---
 
 function parseArgs(argv) {
-  const args = { project: '', files: [] };
+  const args = { project: '', devecoHome: '', files: [] };
   let i = 2;
   while (i < argv.length) {
     if (argv[i] === '--project' && argv[i + 1]) {
       args.project = path.resolve(argv[++i]);
+    } else if (argv[i] === '--deveco-home' && argv[i + 1]) {
+      args.devecoHome = path.resolve(argv[++i]);
     } else if (argv[i] === '--files') {
       i++;
       while (i < argv.length && !argv[i].startsWith('--')) {
@@ -28,33 +30,6 @@ function parseArgs(argv) {
 
 // --- DevEco SDK detection ---
 
-function findDevecoHome() {
-  const envHome = (process.env.DEVECO_HOME || '').trim();
-  if (envHome && fs.existsSync(envHome)) return envHome;
-
-  const candidates = [];
-  if (process.platform === 'win32') {
-    const userHome = (process.env.USERPROFILE || '').trim();
-    candidates.push(
-      'C:\\Program Files\\Huawei\\DevEco Studio',
-      'C:\\Program Files\\DevEco Studio',
-      'C:\\Program Files (x86)\\DevEco Studio',
-      userHome ? path.join(userHome, 'DevEco Studio') : '',
-    );
-  } else if (process.platform === 'darwin') {
-    candidates.push('/Applications/DevEco-Studio.app/Contents');
-  } else {
-    const home = (process.env.HOME || '').trim();
-    if (home) {
-      candidates.push(path.join(home, 'devecostudio/Contents'));
-      candidates.push(path.join(home, 'DevEco-Studio/Contents'));
-    }
-  }
-  for (const c of candidates.filter(Boolean)) {
-    if (fs.existsSync(c)) return c;
-  }
-  return null;
-}
 function findEtsLoader(devecoHome) {
   const candidates = [
     path.join(devecoHome, 'sdk', 'default', 'openharmony', 'ets', 'build-tools', 'ets-loader'),
@@ -226,6 +201,71 @@ function validateModelVersion(projectPath) {
   return [];
 }
 
+// --- ArkUI binding-syntax false-positive whitelist ---
+//
+// The standalone type checker (etsStandaloneChecker) does not expand ArkUI
+// syntax sugar, so it treats binding-syntax tokens as ordinary identifiers and
+// wrongly reports `Cannot find name '$...'`. Two legal forms trigger this:
+//   A) `$$this.x` two-way binding (e.g. bindSheet($$this.foo), Refresh({ refreshing: $$this.bar }))
+//   B) `$varName` @Link / @Builder argument passing (e.g. Child({ items: $items }))
+// build_project (the real compiler) accepts both. We silently drop these
+// false positives here. Rule B only fires when `varName` is actually declared
+// as a state-decorated field in the same source file, so genuinely-undefined
+// `$foo` references are still reported.
+
+const STATE_DECORATORS = [
+  'State', 'Link', 'Prop', 'ObjectLink', 'Local', 'Param', 'Provide', 'Consume',
+  'StorageLink', 'StorageProp', 'LocalStorageLink', 'LocalStorageProp',
+];
+
+// Cache: absolute source path -> Set of state-decorated field names declared in it.
+const stateFieldCache = new Map();
+
+function getStateFields(absPath) {
+  if (stateFieldCache.has(absPath)) return stateFieldCache.get(absPath);
+  const fields = new Set();
+  try {
+    const content = fs.readFileSync(absPath, 'utf-8');
+    const decoRe = new RegExp(
+      '@(?:' + STATE_DECORATORS.join('|') + ')(?:\\([^)]*\\))?\\s+([A-Za-z_$][\\w$]*)',
+      'g',
+    );
+    let m;
+    while ((m = decoRe.exec(content)) !== null) {
+      fields.add(m[1]);
+    }
+  } catch {
+    // unreadable file -> empty set (conservative: rule B won't match)
+  }
+  stateFieldCache.set(absPath, fields);
+  return fields;
+}
+
+// Returns true if the diagnostic is a binding-syntax false positive that should
+// be dropped. Any parse/IO issue returns false (keep the diagnostic).
+function isBindingSyntaxFalsePositive(diag, projectPath) {
+  try {
+    const m = /^Cannot find name '(\$[^']+)'/.exec(diag.message || '');
+    if (!m) return false;
+    const name = m[1];
+
+    // Rule A: `$$...` is always ArkUI two-way binding sugar, never a plain identifier.
+    if (name.startsWith('$$')) return true;
+
+    // Rule B: `$word` -> confirm `word` is a state-decorated field in the same file.
+    const bare = /^\$([A-Za-z_][\w$]*)$/.exec(name);
+    if (!bare) return false;
+    const fieldName = bare[1];
+
+    const absPath = path.isAbsolute(diag.file)
+      ? diag.file
+      : path.resolve(projectPath, diag.file);
+    return getStateFields(absPath).has(fieldName);
+  } catch {
+    return false;
+  }
+}
+
 // --- Main ---
 
 function main() {
@@ -241,11 +281,11 @@ function main() {
     process.exit(1);
   }
 
-  const devecoHome = findDevecoHome();
-  if (!devecoHome) {
-    process.stdout.write(JSON.stringify({ success: false, error: 'Cannot find DevEco Studio. Set DEVECO_HOME environment variable.', errors: [], summary: { errorCount: 0, warnCount: 0 } }));
+  if (!args.devecoHome) {
+    process.stdout.write(JSON.stringify({ success: false, error: 'Missing --deveco-home argument', errors: [], summary: { errorCount: 0, warnCount: 0 } }));
     process.exit(1);
   }
+  const devecoHome = args.devecoHome;
 
   const etsLoaderPath = findEtsLoader(devecoHome);
   if (!etsLoaderPath) {
@@ -381,9 +421,11 @@ function main() {
   diagnostics.push(...extraDiags);
 
   const isStageProject = aceModuleJsonPath !== '';
-  const filtered = isStageProject
-    ? diagnostics.filter(d => !d.message.includes('the current Mode is FA'))
-    : diagnostics;
+  const filtered = diagnostics.filter(d => {
+    if (isStageProject && d.message.includes('the current Mode is FA')) return false;
+    if (isBindingSyntaxFalsePositive(d, args.project)) return false;
+    return true;
+  });
 
   const errorCount = filtered.filter(d => d.severity === 'error').length;
   const warnCount = filtered.filter(d => d.severity === 'warning').length;
@@ -398,4 +440,10 @@ function main() {
   process.exit(errorCount > 0 ? 1 : 0);
 }
 
-main();
+// Exported for unit testing the whitelist logic without a DevEco SDK.
+module.exports = { isBindingSyntaxFalsePositive, getStateFields, stateFieldCache };
+
+// Run as a CLI only when invoked directly (node arkts-check.cjs ...), not when required by tests.
+if (require.main === module) {
+  main();
+}

@@ -16,21 +16,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { loadSdkMetadata, resolveApiLevel, SkillError } from './detect-sdk.mjs';
 
 const REQUIRED_FILES = [
   'build-profile.json5',
-  'AppScope/app.json5',
   'AppScope/resources/base/media/layered_image.json',
   'AppScope/resources/base/media/background.png',
   'AppScope/resources/base/media/foreground.png',
   'entry/src/main/resources/base/media/layered_image.json',
   'entry/src/main/resources/base/media/background.png',
   'entry/src/main/resources/base/media/foreground.png',
-  'entry/src/main/ets/entryability/EntryAbility.ets',
-  'entry/src/main/ets/pages/Index.ets',
-  'entry/src/main/resources/base/profile/main_pages.json',
 ];
 
 const APP_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,127}$/;
@@ -56,9 +52,6 @@ function parseArgs(argv) {
     index += 1;
   }
 
-  const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-  const templateDir = values.get('template-dir') ??
-    path.resolve(scriptDir, '../assets/application');
   const projectPath = values.get('project-path');
   const appName = values.get('app-name');
   const bundleName = values.get('bundle-name') ?? (appName
@@ -85,30 +78,12 @@ function parseArgs(argv) {
     appName,
     bundleName,
     apiLevel,
-    templateDir: path.resolve(templateDir),
   };
 }
 
 async function resolve(args) {
   const metadata = await loadSdkMetadata();
   return resolveApiLevel(metadata, args.apiLevel);
-}
-
-function copyDirectoryContents(sourceDir, targetDir) {
-  fs.mkdirSync(targetDir, { recursive: true });
-  for (const entry of fs.readdirSync(sourceDir, { withFileTypes: true })) {
-    const sourcePath = path.join(sourceDir, entry.name);
-    const targetPath = path.join(targetDir, entry.name);
-    if (entry.isDirectory()) {
-      copyDirectoryContents(sourcePath, targetPath);
-      continue;
-    }
-    if (fs.existsSync(targetPath)) {
-      continue;
-    }
-    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-    fs.copyFileSync(sourcePath, targetPath);
-  }
 }
 
 function replaceInFile(filePath, pairs) {
@@ -122,18 +97,6 @@ function replaceInFile(filePath, pairs) {
   }
 }
 
-function updateApiLevel(targetRoot, sdkVersion, modelVersion) {
-  replaceInFile(path.join(targetRoot, 'build-profile.json5'), [
-    ['6.0.2(22)', sdkVersion],
-  ]);
-  replaceInFile(path.join(targetRoot, 'hvigor/hvigor-config.json5'), [
-    ['6.0.2', modelVersion],
-  ]);
-  replaceInFile(path.join(targetRoot, 'oh-package.json5'), [
-    ['6.0.2', modelVersion],
-  ]);
-}
-
 function verifyFiles(targetRoot) {
   return REQUIRED_FILES.filter((relativePath) => !fs.existsSync(path.join(targetRoot, relativePath)));
 }
@@ -143,46 +106,59 @@ function validateAppName(appName) {
     emitError({
       code: 'APP_NAME_INVALID',
       message: `appName "${appName}" is invalid. It must start with an English letter and contain only [A-Za-z0-9_], length 1-128.`,
-      hint: '请给出 2-3 个符合规范的 UpperCamelCase 英文候选名（中文按语义翻译，如 "购物车" → ShoppingCart / ShopCart / Cart），直接询问用户并等待选择，然后用新的 --app-name 重新运行脚本。不要替用户决定。',
+      hint: '请通过 AskUserQuestion 给出 2-3 个符合规范的 UpperCamelCase 英文候选名（中文按语义翻译，如 "购物车" → ShoppingCart / ShopCart / Cart），让用户选择，然后用新的 --app-name 重新运行脚本。不要自己替用户决定。',
       details: { rawAppName: appName },
     }, 4);
   }
 }
 
 function setupProject(args) {
-  if (!fs.existsSync(args.templateDir)) {
-    emitError({
-      code: 'TEMPLATE_DIR_MISSING',
-      message: `Template directory not found: ${args.templateDir}`,
-      hint: '请确认该 Skill 的 assets/application 资源完整，或重新安装此 Skill。',
-      details: { templateDir: args.templateDir },
-    });
-  }
   fs.mkdirSync(args.projectPath, { recursive: true });
   const targetRoot = path.join(args.projectPath, args.appName);
   if (fs.existsSync(targetRoot) && fs.readdirSync(targetRoot).length > 0) {
     emitError({
       code: 'PROJECT_EXISTS',
       message: `Target "${targetRoot}" already exists and is not empty.`,
-      hint: '请直接询问用户是更换路径或名称、明确清理并替换现有目录，还是取消。Never delete or overwrite without explicit user confirmation.',
+      hint: '请通过 AskUserQuestion 向用户提供"覆盖 / 重命名 / 取消"三个选项后再决定如何继续。Never overwrite without explicit user confirmation.',
       details: { targetRoot },
     }, 2);
   }
-  copyDirectoryContents(args.templateDir, targetRoot);
   return targetRoot;
 }
 
-function applyReplacements(targetRoot, args, resolved) {
-  replaceInFile(path.join(targetRoot, 'AppScope/resources/base/element/string.json'), [
-    ['MyApplication', args.appName],
-  ]);
+function createProjectWithDevecoCli(targetRoot, args, resolved) {
+  const cliArgs = [
+    'create',
+    '--project-path',
+    targetRoot,
+    '--app-name',
+    args.appName,
+    '--bundle-name',
+    args.bundleName,
+    '--api-level',
+    String(resolved.apiLevel),
+  ];
+  const result = spawnSync('devecocli', cliArgs, {
+    cwd: args.projectPath,
+    encoding: 'utf8',
+    shell: process.platform === 'win32',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  if (result.error) {
+    throw new Error(`Failed to execute devecocli create: ${result.error.message}`);
+  }
+  if (result.status !== 0) {
+    const detail = [result.stderr, result.stdout].filter(Boolean).join('\n').trim();
+    throw new Error(
+      `devecocli create failed (code=${result.status ?? 'unknown'}): ${detail || 'No output'}`
+    );
+  }
+}
+
+function applyCompatibilityReplacements(targetRoot, args) {
   replaceInFile(path.join(targetRoot, 'entry/src/main/resources/base/element/string.json'), [
     ['"value": "label"', `"value": "${args.appName}"`],
   ]);
-  replaceInFile(path.join(targetRoot, 'AppScope/app.json5'), [
-    ['com.example.myapplication', args.bundleName],
-  ]);
-  updateApiLevel(targetRoot, resolved.sdkVersion, resolved.modelVersion);
 }
 
 function verifyTemplate(targetRoot) {
@@ -217,7 +193,8 @@ async function main() {
   validateAppName(args.appName);
   const resolved = await resolve(args);
   const targetRoot = setupProject(args);
-  applyReplacements(targetRoot, args, resolved);
+  createProjectWithDevecoCli(targetRoot, args, resolved);
+  applyCompatibilityReplacements(targetRoot, args);
   verifyTemplate(targetRoot);
   outputResult(targetRoot, args, resolved);
 }

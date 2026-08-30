@@ -4,7 +4,7 @@
 
 ```
 Argument of type 'string[]' is not assignable to parameter of type 'IDataSource'.
-Type 'string[]' is missing the following properties from type 'IDataSource':
+Type 'string[]' is missing the following properties from type 'IDataSource': 
   totalCount, getData, registerDataChangeListener, unregisterDataChangeListener
 ```
 

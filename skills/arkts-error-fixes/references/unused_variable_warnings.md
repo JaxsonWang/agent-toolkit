@@ -106,11 +106,11 @@ struct ScrollExample {
       Text(`滚动偏移: ${this.scrollOffset}`)
         .fontSize(16)
         .margin({ bottom: 8 })
-
+      
       Text(`滚动状态: ${this.getScrollStateName(this.scrollState)}`)
         .fontSize(16)
         .margin({ bottom: 16 })
-
+      
       Scroll(this.scroller) {
         Column() {
           ForEach(Array.from({ length: 50 }), (_: Object, index: number) => {

@@ -26,7 +26,7 @@ window.getLastWindow(context, (err, win) => {
     console.error('Failed to get window:', err);
     return;
   }
-
+  
   // Use window instance
   const properties = win.getWindowProperties();
 });

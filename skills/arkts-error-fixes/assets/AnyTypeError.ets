@@ -1,11 +1,6 @@
 /**
- * Positive/negative reference collection with multiple alternatives.
- * Copy only the relevant snippet; this file is not a standalone page.
- */
-
-/**
  * ❌ 错误示例：使用 any 类型
- *
+ * 
  * 错误原因：ArkTS 不允许使用 any 类型
  * 错误信息：Use explicit types instead of "any", "unknown" (arkts-no-any-unknown)
  */

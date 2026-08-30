@@ -9,18 +9,18 @@ struct ImplementationNotAllowedError {
         .fontSize(20)
         .fontWeight(FontWeight.Bold)
         .margin({ bottom: 16 })
-
+      
       Text(`计数: ${this.count}`)
         .fontSize(16)
         .fontColor('#333333')
         .margin({ bottom: 16 })
-
+      
       Button('增加')
         .onClick(() => {
           this.count++;
         })
         .margin({ bottom: 16 })
-
+      
       Row() {
         Text('Row 内容')
           .fontSize(14)

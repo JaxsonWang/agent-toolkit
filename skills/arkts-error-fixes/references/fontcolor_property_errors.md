@@ -55,7 +55,7 @@ struct FontColorExample {
         .fontSize(20)
         .fontWeight(FontWeight.Bold)
         .fontColor('#333333')
-
+      
       Text('内容')
         .fontSize(16)
         .fontColor('#666666')

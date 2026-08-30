@@ -23,12 +23,12 @@ struct ObjectLiteralInterfaceError {
               .height(200)
               .objectFit(ImageFit.Cover)
               .borderRadius(8)
-
+            
             Text(article.title)
               .fontSize('20fp')
               .fontWeight(FontWeight.Bold)
               .margin({ top: 8 })
-
+            
             Text(article.desc)
               .fontSize('14fp')
               .fontColor('#666666')

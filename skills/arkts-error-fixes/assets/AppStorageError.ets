@@ -12,7 +12,7 @@ struct AppStorageError {
       Text(`Value: ${this.myValue}`)
         .fontSize(20)
         .margin({ bottom: 20 })
-
+      
       Button('Increment')
         .onClick(() => {
           this.myValue += 1;

@@ -7,17 +7,6 @@ description: REQUIRED before writing the first .ets file of a session. Load this
 
 Target: **ArkTSLinter 1.1**. Rules use official `arkts-*` tags matching compiler/linter error messages.
 
-## Recommended companion MCP
-
-Use this skill together with [`deveco-harmony-mcp-server`](https://github.com/JaxsonWang/agent-toolkit/tree/main/mcp/deveco-harmony-mcp-server) when it is configured:
-
-- `arkts_knowledge_search` verifies unfamiliar or version-sensitive ArkTS, ArkUI, and HarmonyOS APIs.
-- `arkts_check` checks every changed `.ets` file before the next layer of validation.
-- `build_project` performs the final project build; after success, `start_app` can exercise the runtime path.
-- `verify_ui` is reserved for requests that explicitly require device-side UI acceptance.
-
-The skill supplies generation rules, verified references, and review constraints; the MCP supplies executable project and device tooling. If the MCP is unavailable, continue with the static rules and references, but state that build, device, and UI validation were not executed.
-
 ## Legal constructs (do NOT over-restrict)
 
 - Template literals `` `${value}` `` — fully supported
@@ -250,10 +239,8 @@ Never guess `sys.media.*`/`sys.symbol.*`/`sys.color.*` names — they usually do
    - Does this file create object literals? → every one needs a type annotation (`interface`/`class`/`Record`)
    - Does this file use types from other files? → verify each is `export`-ed at source and `import`-ed here
    - Does this file import from `@kit.*`? → verify the kit name against the kit imports table (especially `audio` vs `media`)
-4. Verify every type/enum/helper reference is actually declared and exported in the source file. If an API is unfamiliar or may have changed, use `arkts_knowledge_search` instead of guessing.
-5. Review per file: after each `.ets` file, check constraints and fix before starting the next file. When unsure about a modifier, enum, or constructor → check the cookbook tables above. When calling `@kit.*` namespace members → check `references/kit-api-quick-ref.md`.
-6. When the companion MCP is available, run `arkts_check` for each changed `.ets` file and fix its real diagnostics before continuing.
-7. Finish with `build_project`. Only after a successful build, use `start_app`; add `verify_ui` only when UI acceptance is part of the request.
+4. Verify every type/enum/helper reference is actually declared and exported in the source file
+5. Review per file: after each `.ets` file, check constraints and fix before starting the next file. When unsure about a modifier, enum, or constructor → check the cookbook tables above. When calling `@kit.*` namespace members → check `references/kit-api-quick-ref.md`
 
 ---
 

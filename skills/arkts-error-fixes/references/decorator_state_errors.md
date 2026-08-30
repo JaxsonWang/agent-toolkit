@@ -105,4 +105,4 @@ struct AdaptiveLayout {
 
 ## 相关文档
 
-- [HarmonyOS 官方状态管理文档](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state-management-overview)
+- [HarmonyOS 官方文档](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-state-management-overview)

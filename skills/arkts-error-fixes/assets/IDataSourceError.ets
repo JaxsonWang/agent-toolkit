@@ -1,9 +1,4 @@
 // 错误示例 - LazyForEach 使用 string[] 直接报错
-/**
- * Positive/negative reference collection with multiple alternatives.
- * Copy only the relevant snippet; this file is not a standalone page.
- */
-
 @Entry
 @Component
 struct IDataSourceErrorExample {

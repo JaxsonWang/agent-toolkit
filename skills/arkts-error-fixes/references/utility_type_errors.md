@@ -1,6 +1,6 @@
 # Utility Type Errors
 
-## Error: Unsupported utility types
+## Error: Utility types not supported
 
 ### Error Message
 ```
@@ -8,15 +8,14 @@ Some of utility types are not supported (arkts-no-utility-types)
 ```
 
 ### Cause
-ArkTS supports only `Partial<T>`, `Required<T>`, `Readonly<T>`, and `Record<K, V>` from TypeScript's utility types. Other utility types such as `Parameters<T>` and `ReturnType<T>` are not supported.
+ArkTS does not support TypeScript's utility types like `Parameters<T>`, `ReturnType<T>`, `Partial<T>`, etc. These utility types are part of TypeScript's advanced type system but are not compatible with ArkTS's stricter type system.
 
 ### Solution
-Use the four supported utility types when they match the data model. Replace unsupported utility types with explicit interfaces, function signatures, or type aliases.
+Use explicit type definitions, interfaces, or type aliases instead of utility types. For function parameters, use `Object[]` or define explicit parameter types.
 
 ### Key Points
-- Supported utility types: `Partial`, `Required`, `Readonly`, and `Record`
-- `Partial<T>` requires `T` to be a class or interface
-- Replace unsupported utility types such as `Parameters` and `ReturnType` with explicit definitions
+- ArkTS does not support TypeScript utility types
+- Use explicit type definitions instead
 - Use interfaces or type aliases for complex types
 - Use `Object[]` for rest parameters
 - Define function types explicitly
@@ -34,6 +33,13 @@ function debounce<T extends (...args: any[]) => void>(func: T, delay: number): T
 type Handler = () => string;
 type Result = ReturnType<Handler>;
 
+// ❌ Wrong: Using Partial<T>
+interface Config {
+  width: number;
+  height: number;
+  color?: string;
+}
+const partial: Partial<Config> = { width: 100 };
 ```
 
 ### ✅ Correct Usage
@@ -49,13 +55,13 @@ function debounce(func: Function, delay: number): Function {
 type Handler = () => string;
 type Result = string;
 
-// ✅ Correct: Partial<T> is supported when T is an interface or class
+// ✅ Correct: Using optional properties
 interface Config {
   width: number;
   height: number;
   color?: string;
 }
-const partial: Partial<Config> = { width: 100 };
+const partial: Config = { width: 100, height: 0, color: undefined };
 ```
 
 ### Function Type Definitions
@@ -276,7 +282,7 @@ class ArrayUtils {
 1. **Use explicit types**: Always define function types explicitly
 2. **Use interfaces**: Define interfaces for complex function types
 3. **Use type aliases**: Create type aliases for reusable function types
-4. **Use supported utility types only**: `Partial`, `Required`, `Readonly`, and `Record`
+4. **Avoid utility types**: Don't use TypeScript utility types
 5. **Use Object[]**: Use `Object[]` for rest parameters
 
 ### Related Files

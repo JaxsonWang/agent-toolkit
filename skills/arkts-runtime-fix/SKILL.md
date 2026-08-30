@@ -7,20 +7,9 @@ description: Load for ArkTS/JavaScript jscrash, runtime crash, uncaught exceptio
 
 Use this skill to diagnose and fix ArkTS or JavaScript runtime crashes with minimal edits.
 
-Use this skill's private Node scripts under `scripts/` to parse crash evidence, inspect recent faultlogger entries, or collect hilog when no better evidence is available. The original Chinese workflow is retained in [`references/chinese-guide.md`](references/chinese-guide.md) for on-demand lookup.
+Use this skill's private Node scripts under `skills/arkts-runtime-fix/scripts/` to parse crash evidence, inspect recent faultlogger entries, or collect hilog when no better evidence is available.
 
 If `node` is unavailable, stop and explain that the private scripts cannot run.
-
-## Recommended companion MCP
-
-Use this skill together with [`deveco-harmony-mcp-server`](https://github.com/JaxsonWang/agent-toolkit/tree/main/mcp/deveco-harmony-mcp-server) when it is configured:
-
-- Resolve devices with `hdc_log(action="list_devices")`; never guess between multiple connected devices.
-- Prefer `hdc_log` for ordinary hilog clearing and collection. Keep the private scripts for typed JSCrash parsing and focused faultlogger retrieval, not arbitrary shell execution.
-- Use `arkts_knowledge_search` before editing unfamiliar or version-sensitive HarmonyOS APIs.
-- After the root-cause edit, validate in order: `arkts_check` → `build_project` → `start_app`; add `verify_ui` when reproducing or accepting a UI interaction path.
-
-The skill supplies crash anchoring, parsers, and the fault-pattern knowledge base; the MCP supplies device logs, executable checks, builds, runs, UI verification, and knowledge search. If the MCP is unavailable, use provided local logs and private scripts, but state which build, device, or UI checks were not executed.
 
 ## When To Load
 
@@ -93,7 +82,7 @@ Before collecting device evidence:
    - If multiple devices are connected, ask the user which device to inspect. Do not probe faultlogger, fetch faultlog, or collect hilog until the user selects a device.
    - If no devices are connected, report that device-side evidence cannot be collected and ask for a connected device or a local crash log.
 
-After the user reproduces the crash on the selected device, prefer `hdc_log` for ordinary filtered hilog collection. Use the following private faultlogger flow when a typed JSCrash report is required or hilog does not provide a concrete anchor:
+After the user reproduces the crash on the selected device, inspect recent faultlogger evidence:
 
 ```bash
 node "{SKILL_DIR}/scripts/probe-faultlogger.mjs" --bundle-name "{bundleName}" --device-id "{deviceId}" --max-age-minutes "30" --limit "10"
@@ -141,16 +130,16 @@ After parsing crash evidence and obtaining `error_type`, match patterns from the
 ### Using the Fix Knowledge Base
 
 1. Parse crash evidence with scripts to obtain `error_type`, `error_message`, and `top_stack`.
-2. Read [references/fault-mode-library.md](./references/fault-mode-library.md) first. Match `JSError` → secondary cause → tertiary cause using `Reason` / `Error name` / `Error message`.
+2. Read [reference/fault-mode-library.md](./references/fault-mode-library.md) first. Match `JSError` → secondary cause → tertiary cause using `Reason` / `Error name` / `Error message`.
 3. Based on `error_type`, read only the corresponding patterns file:
-   - `ReferenceError` → [references/referenceerror_patterns.md](./references/referenceerror_patterns.md)
-   - `TypeError` → [references/typeerror_patterns.md](./references/typeerror_patterns.md)
-   - `Error` → [references/error_patterns.md](./references/error_patterns.md)
-   - `BusinessError` → [references/businesserror_patterns.md](./references/businesserror_patterns.md)
-   - `SyntaxError` → [references/syntaxerror_patterns.md](./references/syntaxerror_patterns.md)
-   - `RangeError` → [references/rangeerror_patterns.md](./references/rangeerror_patterns.md)
-   - `OutOfMemoryError` → [references/outofmemoryerror_patterns.md](./references/outofmemoryerror_patterns.md)
-   - `URIError` → [references/urierror_patterns.md](./references/urierror_patterns.md)
+   - `ReferenceError` → [reference/referenceerror_patterns.md](./references/referenceerror_patterns.md)
+   - `TypeError` → [reference/typeerror_patterns.md](./references/typeerror_patterns.md)
+   - `Error` → [reference/error_patterns.md](./references/error_patterns.md)
+   - `BusinessError` → [reference/businesserror_patterns.md](./references/businesserror_patterns.md)
+   - `SyntaxError` → [reference/syntaxerror_patterns.md](./references/syntaxerror_patterns.md)
+   - `RangeError` → [reference/rangeerror_patterns.md](./references/rangeerror_patterns.md)
+   - `OutOfMemoryError` → [reference/outofmemoryerror_patterns.md](./references/outofmemoryerror_patterns.md)
+   - `URIError` → [reference/urierror_patterns.md](./references/urierror_patterns.md)
 4. When multiple patterns match, prefer the one supported by `Error message` + `Error code` + top application stack frame simultaneously (see credibility rules in each reference file).
 5. Apply a minimal fix to the suspected file from the stack. Do not refactor broadly.
 
@@ -200,4 +189,4 @@ After parsing crash evidence and obtaining `error_type`, match patterns from the
 - Never claim a crash fix from prompt reasoning alone.
 - Never replace a root-cause fix with retries, arbitrary delays, or broad defensive rewrites.
 - If unfamiliar `@ohos.*` or `@kit.*` APIs are involved, check their constraints before editing.
-- Do not declare the issue fixed until the available validation path has been run. With the companion MCP, use `arkts_check` → `build_project` → `start_app`, plus `verify_ui` when the crash is interaction-driven.
+- This skill does not decide the final compile / run / verification order; the primary agent owns that.

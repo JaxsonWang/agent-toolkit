@@ -52,21 +52,21 @@ struct StandaloneFunctionError {
 
   async aboutToAppear() {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-
+    
     try {
       const avoidArea = await getAvoidArea(context);
       this.avoidAreaHeight = avoidArea.topRect.height;
     } catch (err) {
       console.error('获取避让区域失败:', err instanceof Error ? err.message : String(err));
     }
-
+    
     try {
       await setImmersiveWindow(context);
       this.isImmersive = true;
     } catch (err) {
       console.error('设置沉浸式窗口失败:', err instanceof Error ? err.message : String(err));
     }
-
+    
     try {
       const titleButtonRect = await getTitleButtonRect(context);
       this.titleBarHeight = titleButtonRect.height;

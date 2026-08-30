@@ -76,7 +76,7 @@ struct TitleButtonRectTypeError {
         .fontSize(20)
         .fontWeight(FontWeight.Bold)
         .margin({ bottom: 20 })
-
+      
       Text(`标题栏高度: ${this.titleBarHeight}`)
         .margin({ bottom: 8 })
       Text(`标题栏宽度: ${this.titleBarWidth}`)

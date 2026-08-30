@@ -41,13 +41,14 @@ let value: unknown = 'Hello';
 
 ### ✅ Correct Usage
 ```typescript
+// ✅ Correct: Using explicit type
+let data: { name: string; age: number } = { name: 'John', age: 30 };
+
+// ✅ Correct: Using interface
 interface UserData {
   name: string;
   age: number;
 }
-
-// ✅ Correct: Using an explicit named interface
-const data: UserData = { name: 'John', age: 30 };
 
 function processData(input: UserData): void {
   console.info(input.name);

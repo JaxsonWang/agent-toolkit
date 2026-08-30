@@ -7,18 +7,6 @@ description: Solutions for ArkTS compilation errors and type mismatches. Load th
 
 This skill provides solutions for common ArkTS compilation errors and type mismatches encountered during HarmonyOS development.
 
-## Recommended companion MCP
-
-Use this skill together with [`deveco-harmony-mcp-server`](https://github.com/JaxsonWang/agent-toolkit/tree/main/mcp/deveco-harmony-mcp-server) when it is configured:
-
-1. Capture the real diagnostic with `arkts_check` for the affected `.ets` file or `build_project` for project-level failures.
-2. Classify the diagnostic and load only the matching file under `references/` and its positive/negative example collection under `assets/`.
-3. Use `arkts_knowledge_search` when the failing SDK API or type contract is unfamiliar or version-sensitive; it supplements rather than replaces this error library.
-4. Apply the smallest root-cause fix, then rerun `arkts_check` and `build_project`.
-5. After a successful build, use `start_app` when runtime verification is relevant and `verify_ui` only when UI acceptance is explicitly requested.
-
-The skill supplies the diagnosis workflow, error references, and positive/negative example collections; the MCP supplies executable checks, builds, runs, logs, and UI verification. Some asset files contain multiple alternatives and are not standalone pages; copy only the relevant snippet. If the MCP is unavailable, perform the static/reference analysis and clearly mark build and device validation as not executed.
-
 ## Error Categories
 
 | Category | Description |
@@ -63,7 +51,7 @@ The skill supplies the diagnosis workflow, error references, and positive/negati
 | AvoidArea type error | Add `visible: false` property to AvoidArea object |
 | Standalone function `this` error | Pass context as parameter: `function foo(context: Context)` |
 | TitleButtonRect type error | Use `window.TitleButtonRect` instead of `window.Rect`; only `width` and `height` properties available |
-| Catch clause type error | Remove the catch parameter annotation and narrow the value before use |
+| Catch clause type error | Remove type annotation or use `any`/`unknown` |
 | ESObject type error | Use `ESModule` or specific types instead of `ESObject` |
 | Resource conversion error | Use Resource directly in UI components or use ResourceManager |
 | Unused variable warning | Use console.info/hilog or delete unused variable |
@@ -160,19 +148,3 @@ The skill supplies the diagnosis workflow, error references, and positive/negati
 ### Window Rect/Size Type Errors
 - [Window Rect/Size Type Error](./references/window_rect_size_errors.md)
 - [Code Example](./assets/WindowRectSizeError.ets)
-
-## Additional migrated cases
-
-The source library also contains the following focused cases. Load one only when the real diagnostic or API matches. If an older example conflicts with `arkts-grammar-standards`, current SDK declarations, or `arkts_check`, those verified sources take precedence.
-
-| Diagnostic or API | Reference | Example collection |
-| --- | --- | --- |
-| `arkts-no-any-unknown` | [Explicit types](./references/any_type_errors.md) | [AnyTypeError.ets](./assets/AnyTypeError.ets) |
-| GridRow breakpoint/media query type mismatch | [Breakpoint types](./references/breakpoint_type_errors.md) | [BreakpointTypeError.ets](./assets/BreakpointTypeError.ets) |
-| UI implementation outside a component/build context | [Implementation not allowed](./references/implementation_not_allowed_errors.md) | [ImplementationNotAllowedError.ets](./assets/ImplementationNotAllowedError.ets) |
-| Hard-coded color/theme warning | [Color consistency](./references/color_consistency_errors.md) | [ColorConsistencyError.ets](./assets/ColorConsistencyError.ets) |
-| Display module versus instance listener mismatch | [Display listeners](./references/display_listener_type_errors.md) | [DisplayListenerTypeError.ets](./assets/DisplayListenerTypeError.ets) |
-| Unsupported TypeScript utility type | [Utility types](./references/utility_type_errors.md) | [UtilityTypeError.ets](./assets/UtilityTypeError.ets) |
-| `@State` on a non-component class | [Decorator state](./references/decorator_state_errors.md) | [DecoratorStateError.ets](./assets/DecoratorStateError.ets) |
-| `Context | undefined` passed as `Context` | [Context narrowing](./references/context_type_errors.md) | [ContextTypeError.ets](./assets/ContextTypeError.ets) / [StandaloneFunctionContext.ets](./assets/StandaloneFunctionContext.ets) |
-| `fontColor` applied to a container | [fontColor ownership](./references/fontcolor_property_errors.md) | [FontColorPropertyError.ets](./assets/FontColorPropertyError.ets) |

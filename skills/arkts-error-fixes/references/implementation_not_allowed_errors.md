@@ -64,7 +64,7 @@ struct MyPage {
       Text(`计数: ${this.count}`)
         .fontSize(20)
         .margin({ bottom: 16 })
-
+      
       Button('增加')
         .onClick(() => {
           this.count++;
@@ -140,24 +140,24 @@ struct MyPage {
 struct MyComponent {
   // 状态变量
   @State count: number = 0;
-
+  
   // 私有属性
   private scroller: Scroller = new Scroller();
-
+  
   // 生命周期方法
   aboutToAppear() {
     // 组件即将出现时调用
   }
-
+  
   aboutToDisappear() {
     // 组件即将消失时调用
   }
-
+  
   // 自定义方法
   private handleClick() {
     this.count++;
   }
-
+  
   // UI 构建方法
   build() {
     Column() {
@@ -175,12 +175,12 @@ struct MyComponent {
 struct MyPage {
   // 状态变量
   @State title: string = 'My Page';
-
+  
   // 生命周期方法
   aboutToAppear() {
     // 页面即将出现时调用
   }
-
+  
   // UI 构建方法
   build() {
     Column() {

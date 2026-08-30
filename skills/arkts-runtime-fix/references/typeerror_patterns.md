@@ -16,3 +16,4 @@
 - HIGH: `Reason`, complete `Error message`, `Error code` (if any) and top application stack frame all support the same pattern.
 - MEDIUM: Missing error code or stack frame, but `Reason` and `Error message` clearly match a pattern.
 - LOW: Only fragmented log, or needs SourceMap / business code to confirm.
+

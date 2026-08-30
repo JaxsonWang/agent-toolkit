@@ -37,7 +37,7 @@ struct ContextTypeErrorExample {
         Text('❌ 错误示例 1: 直接使用可能为 undefined 的 Context')
           .fontSize(14)
           .fontColor('#666666')
-
+        
         Text('const context = this.getUIContext().getHostContext();')
           .fontSize(12)
           .fontColor('#FF5722')
@@ -57,7 +57,7 @@ struct ContextTypeErrorExample {
         Text('✅ 正确示例 1: 添加 null 检查')
           .fontSize(14)
           .fontColor('#666666')
-
+        
         Text('const context = this.getUIContext().getHostContext();')
           .fontSize(12)
           .fontColor('#4CAF50')

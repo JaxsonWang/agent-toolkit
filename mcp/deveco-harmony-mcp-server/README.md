@@ -10,7 +10,7 @@ source: https://gitcode.com/openharmony-sig/deveco-code/tree/develop/packages/op
 
 ## 推荐配套 Skills
 
-建议将本 MCP 与仓库中的 4 个 DevEco/HarmonyOS Skills 一起使用：
+建议将本 MCP 与仓库中的 DevEco/HarmonyOS Skills 一起使用：
 
 | Skill | 职责 |
 | --- | --- |
@@ -21,7 +21,7 @@ source: https://gitcode.com/openharmony-sig/deveco-code/tree/develop/packages/op
 
 MCP 是**执行层**，负责真实的项目 cwd、ArkTS 检查、构建、运行、设备日志、UI 验证和知识搜索；Skills 是**知识与工作流层**，负责触发条件、生成约束、错误库、崩溃诊断流程、references、assets 和私有脚本。只配置 MCP 仍可直接调用全部工具，但配合 Skills 才能覆盖“生成前约束 → 真实诊断 → 修复 → 构建 → 运行/UI 验收”的完整链路。
 
-一次安装全部 4 个 Skills 到 Codex 用户目录：
+一次安装全部 4 个 DevEco/HarmonyOS Skills 到 Codex 用户目录：
 
 ```bash
 for skill in \
@@ -140,18 +140,12 @@ startup_timeout_sec = 20
 tool_timeout_sec = 900
 enabled = true
 default_tools_approval_mode = "prompt"
-env_vars = [
-  "UI_VERIFY_BASE_URL",
-  "UI_VERIFY_API_KEY",
-  "UI_VERIFY_MODEL_NAME",
-  "DEVECO_ACCESS_TOKEN",
-]
 
 [mcp_servers.deveco_harmony.env]
 DEVECO_HOME = "/Applications/DevEco-Studio.app"
 ```
 
-`env_vars` 只转发已经存在于本地 shell 环境中的可选变量，不把敏感值写进 `config.toml`。
+`UI_VERIFY_BASE_URL` / `UI_VERIFY_API_KEY` / `UI_VERIFY_MODEL_NAME` / `DEVECO_ACCESS_TOKEN` 仍是可选覆盖项；默认先用 `pnpm auth:login` 的本地 DevEco 登录态，不需要写入 `config.toml`。
 
 也可以使用 Codex CLI 注册用户级 STDIO MCP：
 

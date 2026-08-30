@@ -14,15 +14,15 @@ struct AvoidAreaTypeError {
 
   aboutToAppear() {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-
+    
     window.getLastWindow(context, (err, win) => {
       if (err.code !== 0) {
         console.error('获取窗口失败:', err);
         return;
       }
-
+      
       this.avoidArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
-
+      
       win.on('avoidAreaChange', (data) => {
         if (data.type === window.AvoidAreaType.TYPE_SYSTEM) {
           this.avoidArea = data.area;

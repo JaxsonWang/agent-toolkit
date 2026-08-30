@@ -45,9 +45,9 @@ interface User {
 }
 
 const baseUser: User = { id: 1, name: 'John' };
-const updatedUser: User = {
-  ...baseUser,
-  email: 'john@example.com'
+const updatedUser: User = { 
+  ...baseUser, 
+  email: 'john@example.com' 
 };
 ```
 

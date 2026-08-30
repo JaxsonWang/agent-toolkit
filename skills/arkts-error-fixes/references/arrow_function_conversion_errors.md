@@ -18,7 +18,7 @@ struct BindError {
   aboutToAppear() {
     const mediaQuery = this.getUIContext().getMediaQuery();
     this.mediaListener = mediaQuery.matchMediaSync('(min-width: 600vp)');
-
+    
     if (this.mediaListener) {
       this.mediaListener.on('change', this.onMediaQueryChange.bind(this));
     }
@@ -57,7 +57,7 @@ struct ArrowFunctionSolution {
   aboutToAppear() {
     const mediaQuery = this.getUIContext().getMediaQuery();
     this.mediaListener = mediaQuery.matchMediaSync('(min-width: 600vp)');
-
+    
     if (this.mediaListener) {
       this.mediaListener.on('change', (result: mediaquery.MediaQueryResult) => {
         this.isWideScreen = result.matches;
@@ -87,7 +87,7 @@ struct InlineArrowFunctionSolution {
   aboutToAppear() {
     const mediaQuery = this.getUIContext().getMediaQuery();
     this.mediaListener = mediaQuery.matchMediaSync('(min-width: 600vp)');
-
+    
     if (this.mediaListener) {
       this.mediaListener.on('change', (result: mediaquery.MediaQueryResult) => {
         this.handleMediaQueryChange(result);
@@ -120,7 +120,7 @@ struct ArrowFunctionExample {
       Text(`计数: ${this.count}`)
         .fontSize(20)
         .margin({ bottom: 16 })
-
+      
       Button('增加')
         .onClick(() => {
           this.count++;

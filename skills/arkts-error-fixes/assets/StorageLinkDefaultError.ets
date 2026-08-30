@@ -21,7 +21,7 @@ struct StorageLinkDefaultError {
       Text(`Window Util: ${this.windowUtil?.width || 0}`)
         .fontSize(20)
         .margin({ bottom: 20 })
-
+      
       Button('Update Window')
         .onClick(() => {
           if (this.windowUtil) {
