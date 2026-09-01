@@ -10,7 +10,10 @@
 | `arkts-grammar-standards` | ArkTS/ArkUI 语法约束、SDK 签名速查、UI 结构规则与生成后校验流程           | [SKILL.md](skills/arkts-grammar-standards/SKILL.md)                                              |
 | `arkts-error-fixes`       | ArkTS 编译和类型错误诊断库、修复规则与 `.ets` 正反例集合                  | [SKILL.md](skills/arkts-error-fixes/SKILL.md)                                                    |
 | `arkts-runtime-fix`       | HarmonyOS JSCrash、faultlogger 和 hilog 证据驱动诊断流程                  | [SKILL.md](skills/arkts-runtime-fix/SKILL.md)                                                    |
+| `bugx-triage`             | [BugX](http://bugx.co/) 自用                                               | [README](skills/bugx-triage/README.md) · [SKILL.md](skills/bugx-triage/SKILL.md)                 |
 | `deveco-create-project`   | 自包含 ArkTS 工程创建、DevEco SDK 检测和工程完整性验证                    | [SKILL.md](skills/deveco-create-project/SKILL.md)                                                |
+| `figma-mcp-bridge`        | 配合 [gethopp/figma-mcp-bridge](https://github.com/gethopp/figma-mcp-bridge) | [SKILL.md](skills/figma-mcp-bridge/SKILL.md)                                                     |
+| `tempad-figma-design-to-code` | 配合 [JaxsonWang/tempad-dev](https://github.com/JaxsonWang/tempad-dev/tree/codex/mcp-multi-selection)，避免与官方 Figma Skills 重名 | [SKILL.md](skills/tempad-figma-design-to-code/SKILL.md) |
 
 ### MCP
 

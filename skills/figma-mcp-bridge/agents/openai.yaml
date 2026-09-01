@@ -1,0 +1,10 @@
+interface:
+  display_name: "Figma MCP Bridge"
+  short_description: "Inspect and edit live Figma files through the local bridge"
+  default_prompt: "Use $figma-mcp-bridge to inspect the connected Figma file and complete the requested design workflow."
+
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "figma-bridge"
+      description: "Figma MCP Bridge server connected to the local Figma plugin"

@@ -1,0 +1,4 @@
+interface:
+  display_name: "BugX Triage"
+  short_description: "BugX 列表详情与状态流转辅助"
+  default_prompt: "Use $bugx-triage to fetch BugX lists, inspect details, triage fixes, and update bug status safely."
