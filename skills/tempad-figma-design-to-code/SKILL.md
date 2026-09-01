@@ -2,11 +2,10 @@
 name: tempad-figma-design-to-code
 description: >-
   Implement or update project-consistent UI code from a Figma selection or
-  nodeId using TemPad Dev MCP. Use only for TemPad Dev design-to-code workflows
-  when the user wants visible Figma UI recreated, ported, or integrated into
-  the target project's framework, styling system, tokens, and existing
-  components when available. Do not use for official Figma MCP workflows,
-  design critique, product invention, generic code review, or for guessing
+  nodeId using TemPad Dev MCP. Use when the user wants visible Figma UI
+  recreated, ported, or integrated into the target project's framework,
+  styling system, tokens, and existing components when available. Do not use
+  for design critique, product invention, generic code review, or for guessing
   hidden states, responsiveness, or behavior not shown in design or project
   evidence.
 metadata:
@@ -14,11 +13,6 @@ metadata:
 ---
 
 # TemPad Dev: Figma Design to Code
-
-This skill accompanies the
-[`codex/mcp-multi-selection`](https://github.com/JaxsonWang/tempad-dev/tree/codex/mcp-multi-selection)
-branch of TemPad Dev. Its TemPad-prefixed name keeps it distinct from official
-Figma skills.
 
 Use this skill to turn TemPad Dev design evidence into project-consistent UI
 code.

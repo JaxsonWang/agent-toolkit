@@ -7,9 +7,6 @@ metadata:
 
 # Figma MCP Bridge
 
-This skill accompanies
-[`gethopp/figma-mcp-bridge`](https://github.com/gethopp/figma-mcp-bridge).
-
 Use the configured `figma-bridge` MCP tools to operate on Figma documents that
 have the Figma MCP Bridge plugin open. Match tools by their final tool name; the
 host may add an MCP namespace prefix.
