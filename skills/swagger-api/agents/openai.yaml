@@ -1,0 +1,4 @@
+interface:
+  display_name: "Swagger API"
+  short_description: "查询 Swagger/OpenAPI 接口与数据模型"
+  default_prompt: "Use $swagger-api to find the relevant endpoint and inspect its live request and response contract."

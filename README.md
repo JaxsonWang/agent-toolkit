@@ -13,6 +13,7 @@
 | `bugx-triage`             | [BugX](http://bugx.co/) 自用                                               | [README](skills/bugx-triage/README.md) · [SKILL.md](skills/bugx-triage/SKILL.md)                 |
 | `deveco-create-project`   | 自包含 ArkTS 工程创建、DevEco SDK 检测和工程完整性验证                    | [SKILL.md](skills/deveco-create-project/SKILL.md)                                                |
 | `figma-mcp-bridge`        | 配合 [gethopp/figma-mcp-bridge](https://github.com/gethopp/figma-mcp-bridge) | [SKILL.md](skills/figma-mcp-bridge/SKILL.md)                                                     |
+| `swagger-api`             | Swagger 2.0/OpenAPI 3.x 实时接口查询、模型展开与代码联调辅助               | [README](skills/swagger-api/README.md) · [SKILL.md](skills/swagger-api/SKILL.md)       |
 | `tempad-figma-design-to-code` | 配合 [JaxsonWang/tempad-dev](https://github.com/JaxsonWang/tempad-dev/tree/codex/mcp-multi-selection)，避免与官方 Figma Skills 重名 | [SKILL.md](skills/tempad-figma-design-to-code/SKILL.md) |
 
 ### MCP
