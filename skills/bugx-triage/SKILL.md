@@ -9,6 +9,13 @@ description: "Use for BugX issue triage in The3rdWorld or related ChisalSoft pro
 
 Treat BugX as the source of bug state, but treat the current code/runtime evidence as the source of fix truth. Never mark a bug complete only because a code diff looks related; first compare the bug detail, rejection chats, current diff/runtime, and validation results.
 
+## Bug IDs in User-Facing Output
+
+- Use the page's displayed `#<bugId>` in progress updates, headings, summaries, and remarks: read `bugInfo.bugId` from details or `bugIDInfo.bugId` from list rows.
+- Do not use the URL's internal ID or `tableId` as the displayed bug number. Keep `tableId` for API calls such as `bugTableId`, `idArr`, and `--table-ids`; preserve the original URL when linking to a bug.
+- Example: if the URL contains `33098` but the page shows `#209` (`bugId=209`), report `#209：购买订单详情页`, not `33098：购买订单详情页`.
+- When only a URL is provided, read the detail/page to obtain `bugId` before reporting a bug number. If it cannot be read, state that the page bug number is unconfirmed; do not substitute the URL ID.
+
 ## Quick Workflow
 
 1. Configure `BUGX_MEMBER_TOKEN` and `BUGX_MEMBER_LOGIN_TOKEN` through CLI arguments, process environment variables, `.env.local`, or `.env`. Prefer an ignored `.env.local`; see `README.md`.
