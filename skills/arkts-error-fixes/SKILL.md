@@ -7,6 +7,8 @@ description: Solutions for ArkTS compilation errors and type mismatches. Load th
 
 This skill provides solutions for common ArkTS compilation errors and type mismatches encountered during HarmonyOS development.
 
+For SDK/API errors, search with `arkts_knowledge_search`, then read the exact returned `document_id` in a separate call. Use the full document's types, lifecycle, and permission requirements; cite its Title/source. After a round of fixes, run `arkts_check` on changed application files, then `build_project`.
+
 ## Error Categories
 
 | Category | Description |
@@ -39,7 +41,7 @@ This skill provides solutions for common ArkTS compilation errors and type misma
 |------------|-----------|
 | Notification type error | Cast to `number` type |
 | Window type error | Use callback pattern for `getLastWindow` |
-| AppStorage type error | Use `@StorageLink` with `LocalStorage` or `AppStorage.setAndLink` (avoid `setOrCreate`) |
+| AppStorage type error | Specify `AppStorage.get<T>()` and narrow `undefined`; use the state decorator matching the actual AppStorage/LocalStorage source |
 | Object spread error | Explicitly type objects |
 | @StorageLink default value error | Add `= undefined` or specific default value |
 | Object literal interface error | Define interface before using object literal |
@@ -51,7 +53,7 @@ This skill provides solutions for common ArkTS compilation errors and type misma
 | AvoidArea type error | Add `visible: false` property to AvoidArea object |
 | Standalone function `this` error | Pass context as parameter: `function foo(context: Context)` |
 | TitleButtonRect type error | Use `window.TitleButtonRect` instead of `window.Rect`; only `width` and `height` properties available |
-| Catch clause type error | Remove type annotation or use `any`/`unknown` |
+| Catch clause type error | Write `catch (error)` without a type annotation; cast to `BusinessError` when reading SDK error fields; do not use `any`/`unknown` |
 | ESObject type error | Use `ESModule` or specific types instead of `ESObject` |
 | Resource conversion error | Use Resource directly in UI components or use ResourceManager |
 | Unused variable warning | Use console.info/hilog or delete unused variable |

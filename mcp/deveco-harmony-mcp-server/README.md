@@ -2,6 +2,8 @@
 
 source: https://gitcode.com/openharmony-sig/deveco-code/tree/develop/packages/opencode/src/tool
 
+当前同步基线：上游 `b98435ec`（2026-11-26）、Harness `0.2.0-test.16`。上游已将鸿蒙工具迁到 Harness；本 MCP 同步本地文档检索与独立 UI 验证引擎，构建/运行保留 native bridge，以保留现有 `clean`、`module@target`、`enable_inspector_source_jump` 等调用契约。详见 [UPSTREAM.md](UPSTREAM.md)。
+
 面向 HarmonyOS / DevEco Studio 本地开发的 STDIO MCP Server。它把 DevEco Code 里常用的构建、运行、日志、ArkTS 检查、UI 验证和知识搜索能力提炼成可复用 MCP 工具，供 Codex / Claude Code 等 MCP 客户端使用。
 
 默认包管理器：`pnpm`。
@@ -17,7 +19,7 @@ source: https://gitcode.com/openharmony-sig/deveco-code/tree/develop/packages/op
 | [`arkts-grammar-standards`](../../skills/arkts-grammar-standards/SKILL.md) | ArkTS/ArkUI 生成约束、SDK 签名速查、跨文件类型与 UI 结构规则 |
 | [`arkts-error-fixes`](../../skills/arkts-error-fixes/SKILL.md) | 编译诊断分类、常见类型错误修复库和 `.ets` 正反例集合 |
 | [`arkts-runtime-fix`](../../skills/arkts-runtime-fix/SKILL.md) | JSCrash/faultlogger/hilog 证据采集、解析和最小根因修复流程 |
-| [`deveco-create-project`](../../skills/deveco-create-project/SKILL.md) | 自包含 HarmonyOS 工程模板、SDK 自动检测和工程完整性校验 |
+| [`deveco-create-project`](../../skills/deveco-create-project/SKILL.md) | 调用 DevEco CLI 创建工程、SDK 自动检测和工程完整性校验 |
 
 MCP 是**执行层**，负责真实的项目 cwd、ArkTS 检查、构建、运行、设备日志、UI 验证和知识搜索；Skills 是**知识与工作流层**，负责触发条件、生成约束、错误库、崩溃诊断流程、references、assets 和私有脚本。只配置 MCP 仍可直接调用全部工具，但配合 Skills 才能覆盖“生成前约束 → 真实诊断 → 修复 → 构建 → 运行/UI 验收”的完整链路。
 
@@ -43,22 +45,22 @@ Skill 安装不会安装、构建或注册本 MCP；MCP 配置也不会自动安
 
 ## 工具列表
 
-- `deveco_auth_login` / `deveco_auth_status` / `deveco_auth_logout`：登录华为 DevEco 账号，并将本地 token 加密保存，用于内置 UI 验证模型和知识搜索。
+- `deveco_auth_login` / `deveco_auth_status` / `deveco_auth_logout`：登录华为 DevEco 账号，并将本地 token 加密保存，用于内置 UI 验证模型。
 - `switch_cwd`：切换后续工具使用的 HarmonyOS 项目根目录。
 - `build_project`：通过 DevEco native bridge 构建当前 HarmonyOS 项目。
 - `start_app`：将当前 HarmonyOS 应用安装/启动到模拟器或真机。
 - `hdc_log`：列出设备、清理 hilog、采集过滤后的 hilog。
 - `arkts_check`：对 `.ets` 文件执行快速 ArkTS 静态检查。
-- `verify_ui`：通过自然语言测试计划执行 UI 验证；优先使用 `UI_VERIFY_*` 环境变量，未配置时使用 `deveco_auth_login` 后的 DevEco 内置模型。
+- `verify_ui`：通过上游 `ui-verification-mcp@0.0.22` 执行自然语言 UI 验证；优先使用 `UI_VERIFY_*` 环境变量，未配置时使用登录后的内置 Qwen3.5 模型。保留引擎的 `failType`，区分应用验证失败、能力不支持、无效计划、执行中断与证据不足。
 - `get_ui_verification_log`：使用 `verify_ui` 返回的 `id` 获取对应设备运行日志。
 - `save_ui_screenshot`：使用 `verify_ui` 返回的 `id` 保存校验过程截图；输出目录会限制在当前项目根目录内。
-- `arkts_knowledge_search`：查询 HarmonyOS / ArkTS / ArkUI 知识；优先使用 `DEVECO_ACCESS_TOKEN`，未配置时使用 `deveco_auth_login` 后的登录态 token。
+- `arkts_knowledge_search`：通过随包固定版本 DevEco CLI 查询本地文档，无需登录。兼容原有 `{ "question": "@Builder" }`；新增 `action: search/read/catalog`、`document_id` 和 `limit`。先搜索，再单独读取命中的完整文档，回答引用 Title/source；不再调用旧云端 `bigSearch` 接口。
 
 ## 环境要求
 
 必需：
 
-- Node.js `>= 20`；执行 `command -v node` 获取 MCP Client 应使用的绝对路径。
+- Node.js `>= 22`；执行 `command -v node` 获取 MCP Client 应使用的绝对路径。
 - DevEco Studio，并设置 `DEVECO_HOME`。macOS 可填：
   - `/Applications/DevEco-Studio.app`
   - `/Applications/DevEco-Studio.app/Contents`
@@ -67,7 +69,8 @@ Skill 安装不会安装、构建或注册本 MCP；MCP 配置也不会自动安
 可选：
 
 - `UI_VERIFY_BASE_URL` / `UI_VERIFY_API_KEY` / `UI_VERIFY_MODEL_NAME`：覆盖 `verify_ui` 使用的多模态模型。若不配置，先运行 `pnpm auth:login` 使用 DevEco 内置模型。
-- `DEVECO_ACCESS_TOKEN`：覆盖 `arkts_knowledge_search` 使用的 token。若不配置，先运行 `pnpm auth:login`。
+
+文档知识库由 CLI 依赖提供；首次查询会准备本地索引。`DEVECO_ACCESS_TOKEN` 已不参与文档检索；仅使用检索、构建和静态检查时，无需登录。
 
 ## 安装与构建
 
@@ -123,7 +126,7 @@ pnpm auth:paths
 pnpm auth:logout
 ```
 
-登录成功后，重启 Codex / Claude，再进入 HarmonyOS 项目使用 MCP 工具即可。`verify_ui` 和 `arkts_knowledge_search` 会自动读取本地加密登录态，不需要再手写 `UI_VERIFY_*` 或 `DEVECO_ACCESS_TOKEN`。
+登录成功后，重启 Codex / Claude，再进入 HarmonyOS 项目使用 MCP 工具即可。`verify_ui` 会自动读取本地加密登录态，不需要再手写 `UI_VERIFY_*`；文档检索无需登录。
 
 认证文件不会写入仓库目录。上述 token 和认证字段使用本机随机生成的 AES-256-GCM 密钥加密，目录权限为 `0700`，文件权限为 `0600`。不要把该目录、`.env`、API Key、Token、私钥或证书复制到 Git 仓库。
 
@@ -145,7 +148,7 @@ default_tools_approval_mode = "prompt"
 DEVECO_HOME = "/Applications/DevEco-Studio.app"
 ```
 
-`UI_VERIFY_BASE_URL` / `UI_VERIFY_API_KEY` / `UI_VERIFY_MODEL_NAME` / `DEVECO_ACCESS_TOKEN` 仍是可选覆盖项；默认先用 `pnpm auth:login` 的本地 DevEco 登录态，不需要写入 `config.toml`。
+`UI_VERIFY_BASE_URL` / `UI_VERIFY_API_KEY` / `UI_VERIFY_MODEL_NAME` 是 UI 模型可选覆盖项；默认使用 `pnpm auth:login` 的本地 DevEco 登录态，不需要写入 `config.toml`。
 
 也可以使用 Codex CLI 注册用户级 STDIO MCP：
 
@@ -207,13 +210,12 @@ pnpm auth:status
 ```bash
 pnpm install --frozen-lockfile
 pnpm typecheck
-pnpm build
-pnpm inspect
+pnpm test
 ```
 
 ## 敏感信息边界
 
-- `UI_VERIFY_API_KEY`、`DEVECO_ACCESS_TOKEN` 和 DevEco 登录 token 只能通过本地环境或加密登录态提供。
+- `UI_VERIFY_API_KEY` 和 DevEco 登录 token 只能通过本地环境或加密登录态提供。
 - `.env`、`.npmrc`、认证 JSON、加密 token、密钥、证书和 keystore 已加入忽略规则。
 - `pnpm-lock.yaml` 只包含公开依赖解析信息，不应包含私有 registry 凭据或本机 `file:` 依赖。
 - README 和客户端配置只使用环境变量名与绝对路径占位符，不提交个人目录、设备标识或真实凭据。

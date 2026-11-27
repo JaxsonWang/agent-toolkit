@@ -76,7 +76,7 @@ export interface AuthInfo {
 export const ACCESS_TOKEN_EXPIRES_MS = 30 * 60 * 1000;
 export const DEVECO_BASE_URL = "https://cn.devecostudio.huawei.com";
 export const DEVECO_API_URL = `${DEVECO_BASE_URL}/sse/codeGenie/maas/v2`;
-export const DEFAULT_UI_VERIFY_MODEL = "Qwen3_VL_235B_A22B_Instruct";
+export const DEFAULT_UI_VERIFY_MODEL = "Qwen3_5_397B_A17B_w8a8_single";
 
 export const DEFAULT_CONFIG: LoginConfig = {
   baseUrl: DEVECO_BASE_URL,

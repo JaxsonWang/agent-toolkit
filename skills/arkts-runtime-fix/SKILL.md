@@ -189,4 +189,5 @@ After parsing crash evidence and obtaining `error_type`, match patterns from the
 - Never claim a crash fix from prompt reasoning alone.
 - Never replace a root-cause fix with retries, arbitrary delays, or broad defensive rewrites.
 - If unfamiliar `@ohos.*` or `@kit.*` APIs are involved, check their constraints before editing.
+- Use `arkts_knowledge_search` with API/error keywords, then read the exact returned `document_id` in a separate call; cite its Title/source. Local docs do not require a DevEco login. A failed search is not evidence of an API's behavior.
 - This skill does not decide the final compile / run / verification order; the primary agent owns that.

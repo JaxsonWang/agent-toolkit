@@ -2,7 +2,7 @@
 
 ## 错误描述
 
-在 ArkTS 中，catch 子句的变量类型注解只能使用 `any` 或 `unknown`，不能使用其他具体类型。
+ArkTS 的 catch 子句不写变量类型注解。诊断文本沿用 TypeScript 的提示，但 ArkTS 同时禁止 `any` 和 `unknown`，不能按提示将它们加到 catch 参数上。
 
 ## 错误示例
 
@@ -31,33 +31,22 @@ try {
 }
 ```
 
-### 方案2：使用 `any` 类型
+### 读取 SDK 错误字段
 
 ```typescript
+import { BusinessError } from '@kit.BasicServicesKit';
+
 try {
   await someAsyncOperation();
-} catch (error: any) {
-  console.error('发生错误:', error);
-}
-```
-
-### 方案3：使用 `unknown` 类型（更安全）
-
-```typescript
-try {
-  await someAsyncOperation();
-} catch (error: unknown) {
-  console.error('发生错误:', error);
+} catch (error) {
+  const businessError = error as BusinessError;
+  console.error(`code: ${businessError.code}, message: ${businessError.message}`);
 }
 ```
 
 ## 详细说明
 
-ArkTS 限制了 catch 子句中变量的类型注解，这是为了确保类型安全和代码的一致性。推荐的做法是：
-
-1. **不使用类型注解**：让 TypeScript 自动推断类型
-2. **使用 `unknown`**：如果必须使用类型注解，`unknown` 是最安全的选择，因为它要求在使用前进行类型检查
-3. **避免使用 `any`**：虽然允许，但会失去类型安全
+同步 catch 使用 `catch (error)`；在捕获 SDK 错误后，再将变量断言为 `BusinessError` 读取 `code` 和 `message`。Promise `.catch()` 的回调形参不属于 catch 子句，应按具体接口错误类型标注。
 
 ## 简单示例
 

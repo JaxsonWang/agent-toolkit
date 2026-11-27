@@ -7,6 +7,14 @@ description: REQUIRED before writing the first .ets file of a session. Load this
 
 Target: **ArkTSLinter 1.1**. Rules use official `arkts-*` tags matching compiler/linter error messages.
 
+## Current upstream references
+
+For component signatures, first locate the relevant card in [quick-apis/_index.md](references/quick-apis/_index.md). For constraints and deprecated replacements, use [quick-rules/_index.md](references/quick-rules/_index.md), especially `02-uicontext.md`, `05-state.md`, and `14-deprecated.md`. These references are synchronized from the current DevEco Harness; [upstream-source.md](references/upstream-source.md) records the version.
+
+For APIs not covered by these cards, permissions, or lifecycle questions, call `arkts_knowledge_search` with concise keywords, then call it again with `action: "read"` and the exact returned `document_id`. Read the full relevant document before coding; cite its Title/source. Do not derive a document path from a title or treat a search snippet as a signature. The local documentation path requires no login.
+
+Prefer instance APIs from `this.getUIContext()` for router, promptAction, dialogs, animation, and unit conversion. Check the project's SDK/API level before using a newer replacement; do not introduce a deprecated global API merely because an older example below uses it.
+
 ## Legal constructs (do NOT over-restrict)
 
 - Template literals `` `${value}` `` — fully supported

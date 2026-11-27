@@ -1,84 +1,46 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { toolError } from "../runtime/errors.js";
-import { loginService } from "../auth/loginService.js";
-
-const BASE_URL = "https://cn.devecostudio.huawei.com/codeGenie/bigSearch";
-const MAX_RESULT_LENGTH = 5 * 1024;
-
-interface KnowledgeResult {
-  code?: number;
-  desc?: string;
-  answer?: { prompt?: string };
-}
-
-interface KnowledgeResponseSuccess {
-  code?: number;
-  body?: KnowledgeResult;
-}
-
-interface KnowledgeResponseError {
-  error_code?: number;
-  error_msg?: string;
-}
-
-type KnowledgeResponse = KnowledgeResponseSuccess | KnowledgeResponseError;
+import { runDevEcoCli } from "../runtime/cli.js";
 
 export function registerKnowledgeTool(server: McpServer): void {
   server.registerTool(
     "arkts_knowledge_search",
     {
-      title: "HarmonyOS ArkTS Knowledge Search",
+      title: "HarmonyOS ArkTS Documentation",
       description:
-        "Search HarmonyOS / ArkTS / ArkUI knowledge. Requires DEVECO_ACCESS_TOKEN. Use before answering questions about .ets code, ArkUI decorators/lifecycle, @kit.* or @ohos.* APIs, and DevEco/hvigor build errors.",
+        "Search or read local HarmonyOS documentation through the bundled DevEco CLI; no login required. First search concise API keywords, then read a documentId copied verbatim from the returned hits in a separate call. Search snippets are not full API documentation. Cite the returned Title/source. Existing question-only calls perform search.",
       inputSchema: {
-        question: z.string().min(2).max(1000).describe("Concise question with key symbols, APIs, decorators, lifecycle names, error text, or observed symptom."),
+        action: z.enum(["search", "read", "catalog"]).default("search"),
+        question: z.string().min(2).max(1000).optional().describe("Search keywords; required for search. Use API symbols rather than a long sentence."),
+        document_id: z.string().min(1).optional().describe("Exact documentId returned by search; required for read. Never derive it from a title."),
+        limit: z.number().int().min(1).max(50).default(10).describe("Maximum search hits."),
       },
       annotations: {
         readOnlyHint: true,
         destructiveHint: false,
         idempotentHint: true,
-        openWorldHint: true,
+        openWorldHint: false,
       },
     },
-    async ({ question }) => {
+    async ({ action, question, document_id, limit }) => {
       try {
-        const token = process.env.DEVECO_ACCESS_TOKEN?.trim() || (await loginService.getValidAuth())?.access;
-        if (!token) {
-          return toolError(
-            "arkts_knowledge_search is not configured: no DEVECO_ACCESS_TOKEN env config and no DevEco auth token.",
-            "Run deveco_auth_login first, or export DEVECO_ACCESS_TOKEN in the MCP client environment.",
-          );
+        const args = ["docs", action];
+        if (action === "search") {
+          if (!question?.trim()) throw new Error("question is required for search");
+          args.push("--limit", String(limit), "--", ...question.trim().split(/\s+/));
+        } else if (action === "read") {
+          if (!document_id) throw new Error("document_id is required for read");
+          args.push("--", document_id);
         }
-
-        const response = await fetch(BASE_URL, {
-          method: "POST",
-          headers: {
-            Authorization: token,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ question }),
-        });
-        const data = (await response.json()) as KnowledgeResponse;
-
-        if ("code" in data && data.code === 200) {
-          const prompt = data.body?.answer?.prompt;
-          if (!prompt) {
-            return { content: [{ type: "text" as const, text: "No answer found for question" }], structuredContent: { question, result: null } };
-          }
-          const mark = "【检索信息】：";
-          const index = prompt.indexOf(mark);
-          const result = (index >= 0 ? prompt.substring(index + mark.length) : prompt).slice(0, MAX_RESULT_LENGTH);
-          return { content: [{ type: "text" as const, text: result }], structuredContent: { question, result } };
-        }
-
-        if ("error_code" in data) {
-          if (data.error_code === 4016) throw new Error("Authorization failed. Refresh DEVECO_ACCESS_TOKEN and retry.");
-          throw new Error(`Service error: ${data.error_msg || "Unknown error"}`);
-        }
-        throw new Error("Unknown response format from knowledge service");
+        const result = await runDevEcoCli(args);
+        const source = action === "read" ? document_id : `devecocli docs ${action}`;
+        return {
+          content: [{ type: "text" as const, text: `source: ${source}\n\n${result}` }],
+          structuredContent: { action, question, source, result },
+        };
       } catch (error) {
-        return toolError(error, "Check network access and DEVECO_ACCESS_TOKEN.");
+        return toolError(error, "Use search first, then read an exact documentId from its results. Reinstall dependencies if the bundled CLI is unavailable.");
       }
     },
   );

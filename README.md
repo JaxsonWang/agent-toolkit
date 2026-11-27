@@ -11,7 +11,7 @@
 | `arkts-error-fixes`       | ArkTS 编译和类型错误诊断库、修复规则与 `.ets` 正反例集合                  | [SKILL.md](skills/arkts-error-fixes/SKILL.md)                                                    |
 | `arkts-runtime-fix`       | HarmonyOS JSCrash、faultlogger 和 hilog 证据驱动诊断流程                  | [SKILL.md](skills/arkts-runtime-fix/SKILL.md)                                                    |
 | `bugx-triage`             | [BugX](http://bugx.co/) 自用                                               | [README](skills/bugx-triage/README.md) · [SKILL.md](skills/bugx-triage/SKILL.md)                 |
-| `deveco-create-project`   | 自包含 ArkTS 工程创建、DevEco SDK 检测和工程完整性验证                    | [SKILL.md](skills/deveco-create-project/SKILL.md)                                                |
+| `deveco-create-project`   | 调用 DevEco CLI 创建 ArkTS 工程、检测 SDK 并验证工程完整性                    | [SKILL.md](skills/deveco-create-project/SKILL.md)                                                |
 | `figma-mcp-bridge`        | 配合 [gethopp/figma-mcp-bridge](https://github.com/gethopp/figma-mcp-bridge) | [SKILL.md](skills/figma-mcp-bridge/SKILL.md)                                                     |
 | `swagger-api`             | Swagger 2.0/OpenAPI 3.x 实时接口查询、模型展开与代码联调辅助               | [README](skills/swagger-api/README.md) · [SKILL.md](skills/swagger-api/SKILL.md)       |
 | `tempad-figma-design-to-code` | 配合 [JaxsonWang/tempad-dev](https://github.com/JaxsonWang/tempad-dev/tree/codex/mcp-multi-selection)，避免与官方 Figma Skills 重名 | [SKILL.md](skills/tempad-figma-design-to-code/SKILL.md) |
@@ -26,6 +26,8 @@ MCP Server 位于 [`mcp/`](mcp/) 目录。每个 MCP 独立维护安装、构建
 
 ## DevEco/HarmonyOS 推荐组合
 
+鸿蒙部分已对照上游 `develop@b98435ec`（2026-11-26）与其 Harness `0.2.0-test.16` 更新：本地文档搜索/全文读取、独立 UI 验证引擎、Qwen3.5 默认模型及 ArkUI 快速参考。MCP 现在需要 Node.js >= 22；保留原有工具名与构建/运行参数。同步范围见 [UPSTREAM.md](mcp/deveco-harmony-mcp-server/UPSTREAM.md)。
+
 HarmonyOS 开发建议同时配置以下两层：
 
 - **知识与工作流层**：`arkts-grammar-standards`、`arkts-error-fixes`、`arkts-runtime-fix`、`deveco-create-project`。
@@ -34,7 +36,7 @@ HarmonyOS 开发建议同时配置以下两层：
 推荐顺序：
 
 1. 安装上面的 DevEco/HarmonyOS Skills。
-2. 安装、构建并登录 `deveco-harmony-mcp-server`。
+2. 安装并构建 `deveco-harmony-mcp-server`；使用内置 UI 验证模型时再登录。
 3. 在目标 HarmonyOS 项目中注册 MCP，并把项目根目录设为 `cwd`。
 4. 重启 Codex / Claude，使 Skills 和 MCP 进程同时生效。
 5. 按“规则生成 → `arkts_check` → `build_project` → `start_app` → 按需 `verify_ui`”执行。

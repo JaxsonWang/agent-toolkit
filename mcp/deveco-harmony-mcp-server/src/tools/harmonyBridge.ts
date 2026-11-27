@@ -8,6 +8,7 @@ import { findDevEcoHome } from "../runtime/deveco.js";
 import { resolveUIVerifyParams, tokenFingerprint } from "../auth/uiVerify.js";
 import { resolveProjectRoot, requirePathInsideProject } from "../runtime/project.js";
 import { toolError } from "../runtime/errors.js";
+import { callUIVerification, isUIVerificationTool, stopUIVerification } from "../runtime/uiVerification.js";
 
 type Bridge = {
   init(logDir: string, worktree: string, devecoHome: string, baseURL: string | null, apiKey: string | null, modelName: string | null): Promise<void> | void;
@@ -60,12 +61,16 @@ function textFromCallResult(result: unknown): string {
   return text || JSON.stringify(result, null, 2);
 }
 
-async function callHarmonyTool(toolName: string, args: Record<string, unknown>): Promise<{ text: string; raw: unknown }> {
+async function callHarmonyTool(toolName: string, args: Record<string, unknown>): Promise<{ text: string; raw: unknown; isError?: boolean }> {
   const worktree = await resolveProjectRoot();
+  if (isUIVerificationTool(toolName)) {
+    const raw = await callUIVerification(worktree, toolName, args);
+    return { text: textFromCallResult(raw), raw, isError: raw.isError };
+  }
   await ensureInitialized(worktree);
   const resultJson = await loadBridge().callTool(toolName, JSON.stringify(args));
-  const raw = JSON.parse(String(resultJson)) as unknown;
-  return { text: textFromCallResult(raw), raw };
+  const raw = JSON.parse(String(resultJson)) as { isError?: boolean };
+  return { text: textFromCallResult(raw), raw, isError: raw.isError };
 }
 
 function omitNil(record: Record<string, unknown>): Record<string, unknown> {
@@ -109,7 +114,7 @@ export function registerHarmonyBridgeTools(server: McpServer): void {
       try {
         const payload = await sanitizePathParams(omitNil(args));
         const result = await callHarmonyTool("build_project", payload);
-        return { content: [{ type: "text" as const, text: result.text }], structuredContent: { raw: result.raw } };
+        return { isError: result.isError, content: [{ type: "text" as const, text: result.text }], structuredContent: { raw: result.raw } };
       } catch (error) {
         return toolError(error, "Check DEVECO_HOME, project root, signing/build-profile config, then rerun build_project.");
       }
@@ -138,7 +143,7 @@ export function registerHarmonyBridgeTools(server: McpServer): void {
     async (args) => {
       try {
         const result = await callHarmonyTool("start_app", omitNil(args));
-        return { content: [{ type: "text" as const, text: result.text }], structuredContent: { raw: result.raw } };
+        return { isError: result.isError, content: [{ type: "text" as const, text: result.text }], structuredContent: { raw: result.raw } };
       } catch (error) {
         return toolError(error, "Run build_project first and check that a HarmonyOS device/emulator is available.");
       }
@@ -150,7 +155,7 @@ export function registerHarmonyBridgeTools(server: McpServer): void {
     {
       title: "Verify Harmony UI",
       description:
-        "Run natural-language UI verification against a HarmonyOS device through DevEco Studio native bridge. This is opt-in and expensive; call only when UI verification is explicitly requested.",
+        "Run natural-language UI verification with the upstream ui-verification-mcp engine. This is opt-in and expensive; call only when explicitly requested. Report failType accurately: verification_failed, unsupported, invalid_plan, execution_error, or inconclusive. A service/tool failure is not an app failure.",
       inputSchema: {
         testPlan: z.string().min(1).describe("Natural-language test plan with steps and expected UI results."),
         bundleName: z.string().optional().nullable().describe("App bundle name. Omit to auto-detect from project."),
@@ -174,7 +179,7 @@ export function registerHarmonyBridgeTools(server: McpServer): void {
           );
         }
         const result = await callHarmonyTool("verify_ui", omitNil(args));
-        return { content: [{ type: "text" as const, text: result.text }], structuredContent: { raw: result.raw } };
+        return { isError: result.isError, content: [{ type: "text" as const, text: result.text }], structuredContent: { raw: result.raw } };
       } catch (error) {
         return toolError(error, "Use one focused user-story test plan per verify_ui call and ensure the app is installed/running.");
       }
@@ -202,7 +207,7 @@ export function registerHarmonyBridgeTools(server: McpServer): void {
     async (args) => {
       try {
         const result = await callHarmonyTool("get_ui_verification_log", omitNil(args));
-        return { content: [{ type: "text" as const, text: result.text }], structuredContent: { raw: result.raw } };
+        return { isError: result.isError, content: [{ type: "text" as const, text: result.text }], structuredContent: { raw: result.raw } };
       } catch (error) {
         return toolError(error, "Use the id returned by verify_ui, and narrow searchKeywords when the log is too large.");
       }
@@ -230,7 +235,7 @@ export function registerHarmonyBridgeTools(server: McpServer): void {
       try {
         const payload = await sanitizePathParams(omitNil(args));
         const result = await callHarmonyTool("save_ui_screenshot", payload);
-        return { content: [{ type: "text" as const, text: result.text }], structuredContent: { raw: result.raw } };
+        return { isError: result.isError, content: [{ type: "text" as const, text: result.text }], structuredContent: { raw: result.raw } };
       } catch (error) {
         return toolError(error, "Use the id returned by verify_ui, and choose a screenshot directory inside the current project root.");
       }
@@ -239,5 +244,6 @@ export function registerHarmonyBridgeTools(server: McpServer): void {
 }
 
 export async function stopHarmonyBridge(): Promise<void> {
+  await stopUIVerification();
   await bridge?.stop?.();
 }

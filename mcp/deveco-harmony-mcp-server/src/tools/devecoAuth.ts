@@ -10,7 +10,7 @@ export function registerDevEcoAuthTools(server: McpServer): void {
     {
       title: "Login to DevEco Account",
       description:
-        "Open the Huawei DevEco login page in the browser, wait for callback, and store an encrypted local token for built-in DevEco UI verification and knowledge search. Only China site accounts are supported.",
+        "Open the Huawei DevEco login page in the browser, wait for callback, and store an encrypted local token for built-in DevEco UI verification. Documentation search does not require login. Only China site accounts are supported.",
       inputSchema: {
         wait: z.boolean().default(true).describe("Wait for browser login callback before returning. Keep true for normal use."),
       },

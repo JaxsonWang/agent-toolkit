@@ -74,9 +74,17 @@ Do not expand this skill into ArkUI design guidance; load `arkts-grammar-standar
 
 ## Execution Steps
 
-> `copy-template.mjs` creates and validates the project; this skill does not carry or copy its own application template.
+> `copy-template.mjs` calls `devecocli create` and validates the generated project.
 > This script runs with Node.js. If `node` is not available in the environment, stop immediately and explain that to the user.
 > Default skills are extracted to a local user skill directory before execution. Keep all scripts in this skill self-contained and do not import repo-only source files.
+
+`devecocli` must be available on PATH. The current upstream Harness pins `@deveco-test/deveco-cli@1.3.13-23.4` (Node.js >= 22). Without a global CLI installation, run the existing script inside that package's command environment:
+
+```bash
+npm exec --yes --package=@deveco-test/deveco-cli@1.3.13-23.4 -- node "{SKILL_DIR}/scripts/copy-template.mjs" --project-path "{projectPath}" --app-name "{appName}" --bundle-name "{bundleName}"
+```
+
+This downloads the pinned CLI if it is not cached. It does not install the CLI globally. Preserve `--api-level` when the user explicitly supplied it.
 
 ### Step 1: Run the Private Script
 
@@ -103,11 +111,9 @@ At minimum, verify that the following file exists:
 
 If the file is missing, treat the creation as failed and do not proceed to later compile or page-generation steps.
 
-### Step 3: Session Context (Automatic)
+### Step 3: Set the Project Context
 
-After `bash(copy-template.mjs)` succeeds (exit code 0), the session working directory is **automatically** set to the generated project root (`{projectPath}/{appName}`). You do **not** need to call `switch_cwd` — proceed directly to reading generated project files and writing business code.
-
-If the auto-switch confirmation does not appear in the bash output, or if you change to a different project manually later, use `switch_cwd` as a fallback.
+The standalone script prints `projectRoot`; it cannot change the parent shell or MCP working directory. After success, call `switch_cwd` with that exact path and use the same directory for subsequent shell commands. DevEco Code's host may auto-switch its own session, but Codex/Claude must not assume that integration exists.
 
 ### Step 4: Continue Feature Work in the Generated Project
 
@@ -143,5 +149,5 @@ Output:
 - App name / bundle name / API Level
 - `source` of the selected API level: `user_input` / `sdk_pkg`
 - Whether the generated project integrity check passed
-- Whether session context was set (auto-switched or manual)
+- Whether the MCP project context was switched to the generated project
 - Build/run/verification status when feature work was requested
