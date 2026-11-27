@@ -1,6 +1,8 @@
 # DevEco Harmony MCP Server
 
-source: https://gitcode.com/openharmony-sig/deveco-code/tree/develop/packages/opencode/src/tool
+source: https://gitcode.com/build_hos/deveco_harness
+
+上游迁移说明：[DevEco Code Harness 集成](https://gitcode.com/openharmony-sig/deveco-code/blob/develop/docs/harness-npm-integration.md)。公开发布包：[`@deveco-test/deveco-harness`](https://www.npmjs.com/package/@deveco-test/deveco-harness)。
 
 当前同步基线：上游 `b98435ec`（2026-11-26）、Harness `0.2.0-test.16`。上游已将鸿蒙工具迁到 Harness；本 MCP 同步本地文档检索与独立 UI 验证引擎，构建/运行保留 native bridge，以保留现有 `clean`、`module@target`、`enable_inspector_source_jump` 等调用契约。详见 [UPSTREAM.md](UPSTREAM.md)。
 

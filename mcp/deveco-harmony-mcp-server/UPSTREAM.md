@@ -5,6 +5,7 @@
 - Host: https://gitcode.com/openharmony-sig/deveco-code
 - Branch/revision: `develop` / `b98435ec02cec9fcfde995132895c966fb8731f0` (2026-11-26)
 - Current ownership: `docs/harness-npm-integration.md`, `src/plugin/builtin-harness.ts`
+- Harness source: https://gitcode.com/build_hos/deveco_harness
 - Harness: `@deveco-test/deveco-harness@0.2.0-test.16`
 - CLI: `@deveco-test/deveco-cli-common@1.3.13-23.4` (the desktop implementation used by the upstream CLI wrapper)
 - UI engine: `ui-verification-mcp@0.0.22`
